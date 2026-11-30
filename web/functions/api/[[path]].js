@@ -5,8 +5,16 @@
 //   API_KEY                 la misma que en el .env de la Pi
 //   CF_ACCESS_CLIENT_ID     service token de Cloudflare Access
 //   CF_ACCESS_CLIENT_SECRET
+//   DOMINIO_WEB             planning.tudominio.com (el único protegido con Access)
 export async function onRequest({ request, env }) {
   const url = new URL(request.url)
+
+  // La web también se publica en <proyecto>.pages.dev, que no pasa por Access.
+  // Solo se reenvía a la Pi lo que llega por el dominio protegido.
+  if (!env.DOMINIO_WEB || url.hostname !== env.DOMINIO_WEB) {
+    return Response.json({ detail: 'Abre la web desde su dominio.' }, { status: 403 })
+  }
+
   const destino = new URL(url.pathname + url.search, env.API_ORIGIN)
 
   const cabeceras = new Headers()

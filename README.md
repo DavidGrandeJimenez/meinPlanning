@@ -89,30 +89,7 @@ ssh -t daviduser@<ip-pi> ~/projects/mein-planning/deploy/deploy.sh
 
 ## Cloudflare (una sola vez)
 
-1. **Dominio**: añádelo a Cloudflare.
-2. **Túnel** (Zero Trust → Networks → Tunnels → Create tunnel, tipo *Cloudflared*): copia el comando de
-   instalación para Debian ARM64 y ejecútalo en la Pi; se instala como servicio. En *Public hostname*:
-   `api.<tu-dominio>` → `HTTP` → `127.0.0.1:8000`.
-3. **Access para la API** (Zero Trust → Access → Applications → Self-hosted, `api.<tu-dominio>`):
-   crea un *Service token* (Access → Service credentials) y una política con acción **Service Auth** que
-   lo incluya. Solo la web (con ese token) podrá llamar a la API.
-4. **Web** (Workers & Pages → Create → Pages → conectar el repositorio `meinPlanning`):
-   - Framework: ninguno. Directorio raíz: `web`. Comando: `npm run build`. Salida: `dist`.
-   - Variables (Settings → Variables and secrets, como *Secret*): `API_ORIGIN` = `https://api.<tu-dominio>`,
-     `API_KEY` (la del `.env` de la Pi), `CF_ACCESS_CLIENT_ID` y `CF_ACCESS_CLIENT_SECRET` (las del service token).
-   - Dominio propio: `planning.<tu-dominio>`.
-   - La web llama a `/api/...` en su propio dominio; la función `web/functions/api/[[path]].js` lo reenvía
-     al túnel con las claves, así el navegador no ve ninguna.
-5. **Access para la web** (Self-hosted, `planning.<tu-dominio>`): política *Allow* con tu email. Cada cierto
-   tiempo te pedirá un código que llega a ese correo.
-6. Pon `WEB_URL=https://planning.<tu-dominio>` en el `.env` de la Pi y reinicia el bot.
-
-### Instalarla en el móvil Android
-
-Abre `https://planning.<tu-dominio>` en Chrome, entra con tu email y en el menú ⋮ elige
-**Instalar aplicación**. Sin conexión con la Pi se ve la última copia guardada (solo lectura).
-Si no aparece la opción de instalar, crea en Access otra aplicación para `planning.<tu-dominio>/manifest.webmanifest`
-y `planning.<tu-dominio>/iconos` con una política *Bypass* (son solo el nombre y los iconos).
+Guía paso a paso (dominio, túnel, Access, Pages y secretos): [docs/cloudflare.md](docs/cloudflare.md).
 
 ## Avisos que llegan por Telegram
 
