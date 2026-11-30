@@ -64,14 +64,48 @@ export async function accesoValido(request, env) {
   )
 }
 
-export async function onRequest({ request, env }) {
+const error = (estado, detalle) => Response.json({ detail: detalle }, { status: estado })
+
+/** Quita https:// y barras finales que se cuelan al copiar las variables. */
+function limpiarEnv(env) {
+  const host = (v) => (v || '').trim().replace(/^https?:\/\//, '').replace(/\/+$/, '')
+  return {
+    ...env,
+    ACCESS_TEAM: host(env.ACCESS_TEAM),
+    ACCESS_AUD: (env.ACCESS_AUD || '').trim(),
+    DOMINIO_WEB: host(env.DOMINIO_WEB),
+    API_ORIGIN: (env.API_ORIGIN || '').trim().replace(/\/+$/, ''),
+    API_KEY: (env.API_KEY || '').trim(),
+  }
+}
+
+export async function onRequest(contexto) {
+  try {
+    return await reenviar({ ...contexto, env: limpiarEnv(contexto.env) })
+  } catch (e) {
+    return error(500, `Error en la función de Pages: ${e?.message || e}`)
+  }
+}
+
+async function reenviar({ request, env }) {
   const url = new URL(request.url)
+  const faltan = ['API_ORIGIN', 'API_KEY', 'DOMINIO_WEB', 'ACCESS_TEAM', 'ACCESS_AUD'].filter((n) => !env[n])
+  if (faltan.length) return error(500, `Faltan variables en Cloudflare Pages: ${faltan.join(', ')}. Añádelas y vuelve a desplegar.`)
+  if (!/^https:\/\/[^/]+$/.test(env.API_ORIGIN)) {
+    return error(500, `API_ORIGIN debe ser como https://raspberry.tailXXXX.ts.net (ahora vale "${env.API_ORIGIN}").`)
+  }
 
   // Las vistas previas (<hash>.mein-planning.pages.dev) no reenvían nada a la Pi
   if (!env.DOMINIO_WEB || url.hostname !== env.DOMINIO_WEB) {
     return Response.json({ detail: 'Abre la web desde su dirección principal.' }, { status: 403 })
   }
-  if (!(await accesoValido(request, env))) {
+  let valido
+  try {
+    valido = await accesoValido(request, env)
+  } catch (e) {
+    return error(500, `No se han podido leer las claves de Access de ${env.ACCESS_TEAM}. Revisa ACCESS_TEAM (debe ser tu-equipo.cloudflareaccess.com). ${e?.message || ''}`)
+  }
+  if (!valido) {
     return Response.json({ detail: 'Sesión no válida. Recarga la página y vuelve a entrar con tu email.' }, { status: 401 })
   }
 
@@ -91,6 +125,9 @@ export async function onRequest({ request, env }) {
       body: conCuerpo ? await request.arrayBuffer() : undefined,
       redirect: 'manual',
     })
+    if (respuesta.status >= 500 && !(respuesta.headers.get('content-type') || '').includes('json')) {
+      return error(502, `La API de la Raspberry Pi ha fallado (error ${respuesta.status}). Mira el registro en la Pi: journalctl -u mein-planning-api -n 50`)
+    }
     const salida = new Response(respuesta.body, respuesta)
     salida.headers.set('Cache-Control', 'no-store')
     return salida

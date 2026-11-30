@@ -82,3 +82,19 @@ test('desde una vista previa de Pages no se reenvía nada', async () => {
   assert.equal(r.status, 403)
   assert.equal(llamadasPi.length, 0)
 })
+
+test('variables con https:// o barra final también valen', async () => {
+  llamadasPi = []
+  const env = { ...ENV, ACCESS_TEAM: `https://${EQUIPO}/`, DOMINIO_WEB: 'https://mein-planning.pages.dev/', API_ORIGIN: ENV.API_ORIGIN + '/' }
+  const request = new Request('https://mein-planning.pages.dev/api/hoy', { headers: { 'Cf-Access-Jwt-Assertion': await token() } })
+  const r = await onRequest({ request, env })
+  assert.equal(r.status, 200)
+  assert.equal(llamadasPi[0].url, 'https://raspberry.tail1234.ts.net/api/hoy')
+})
+
+test('si falta una variable lo dice', async () => {
+  const request = new Request('https://mein-planning.pages.dev/api/hoy')
+  const r = await onRequest({ request, env: { ...ENV, ACCESS_AUD: '' } })
+  assert.equal(r.status, 500)
+  assert.match((await r.json()).detail, /ACCESS_AUD/)
+})
