@@ -1,0 +1,8 @@
+[Unit]
+Description=Aviso de que %i ha dejado de reintentar
+
+[Service]
+Type=oneshot
+User=daviduser
+EnvironmentFile=/home/daviduser/projects/mein-planning/.env
+ExecStart=/home/daviduser/projects/mein-planning/deploy/notificar.sh rendido %i

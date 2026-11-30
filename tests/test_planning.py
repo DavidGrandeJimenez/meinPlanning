@@ -1,0 +1,207 @@
+from datetime import date, timedelta
+
+import pytest
+
+from planning import logica, mensajes, seed_temario
+from planning.db import conectar, leer_config
+from planning.rutina import generar_rutina
+
+HOY = date(2026, 11, 30)
+
+
+@pytest.fixture
+def conn(tmp_path):
+    c = conectar(tmp_path / "t.db")
+    yield c
+    c.close()
+
+
+@pytest.fixture
+def cargada(conn):
+    seed_temario.cargar(conn)
+    return conn
+
+
+def repaso_pendiente(conn, titulo):
+    return conn.execute(
+        "SELECT r.* FROM repasos r JOIN temas t ON t.id = r.tema_id WHERE t.titulo = ? AND r.hecho_fecha IS NULL",
+        (titulo,),
+    ).fetchone()
+
+
+# ---------------------------------------------------------------- carga inicial
+
+def test_carga_temario(cargada):
+    r = logica.resumen_temario(cargada, HOY, leer_config(cargada))
+    assert (r["total"], r["estudiados"], r["pendientes"]) == (49, 25, 24)
+    assert r["repasos_atrasados"] == 15
+
+
+def test_carga_repasos_hechos_y_pendientes(cargada):
+    # LINUX: R1 23/10, R2 30/10 hechos; R3 20/11 pendiente (desde el 20/11 no hay nada hecho)
+    hechos = cargada.execute(
+        "SELECT n, hecho_fecha FROM repasos r JOIN temas t ON t.id = r.tema_id "
+        "WHERE t.titulo = 'LINUX' AND hecho_fecha IS NOT NULL ORDER BY n"
+    ).fetchall()
+    assert [(h["n"], h["hecho_fecha"]) for h in hechos] == [(1, "2026-10-23"), (2, "2026-10-30")]
+    pend = repaso_pendiente(cargada, "LINUX")
+    assert (pend["n"], pend["fecha_prevista"]) == (3, "2026-11-20")
+    # CONSTITUCION: R3 12/11 hecho, R4 3/12 pendiente (no atrasado)
+    pend = repaso_pendiente(cargada, "CONSTITUCION")
+    assert (pend["n"], pend["fecha_prevista"]) == (4, "2026-12-03")
+    # Fechas de enero van a 2027
+    pend = repaso_pendiente(cargada, "UML")
+    assert pend["fecha_prevista"] == "2026-12-04"
+
+
+def test_carga_dos_veces_no_duplica(cargada):
+    with pytest.raises(SystemExit):
+        seed_temario.cargar(cargada)
+
+
+# ---------------------------------------------------------------- repasos
+
+def test_repaso_siguiente_cuenta_desde_el_dia_hecho(cargada):
+    pend = repaso_pendiente(cargada, "LINUX")  # R3, previsto el 20/11
+    logica.marcar_repaso(cargada, pend["id"], HOY)
+    sig = repaso_pendiente(cargada, "LINUX")
+    assert sig["n"] == 4
+    assert sig["fecha_prevista"] == (HOY + timedelta(days=21)).isoformat()
+
+
+def test_desmarcar_repaso(cargada):
+    pend = repaso_pendiente(cargada, "LINUX")
+    logica.marcar_repaso(cargada, pend["id"], HOY)
+    logica.marcar_repaso(cargada, pend["id"], HOY, hecho=False)
+    vuelta = repaso_pendiente(cargada, "LINUX")
+    assert (vuelta["id"], vuelta["n"]) == (pend["id"], 3)
+
+
+def test_intervalos():
+    assert [logica.intervalo_repaso(n) for n in (1, 2, 3, 4, 9)] == [2, 7, 21, 21, 21]
+
+
+def test_estudiar_tema_crea_repaso_1(cargada):
+    tema = cargada.execute("SELECT id FROM temas WHERE titulo = 'XML'").fetchone()
+    logica.marcar_tema_estudiado(cargada, tema["id"], HOY)
+    r = repaso_pendiente(cargada, "XML")
+    assert (r["n"], r["fecha_prevista"]) == (1, "2026-12-02")
+    logica.marcar_tema_estudiado(cargada, tema["id"], HOY, hecho=False)
+    assert repaso_pendiente(cargada, "XML") is None
+
+
+def test_no_desmarcar_tema_con_repasos_hechos(cargada):
+    tema = cargada.execute("SELECT id FROM temas WHERE titulo = 'LINUX'").fetchone()
+    with pytest.raises(ValueError):
+        logica.marcar_tema_estudiado(cargada, tema["id"], HOY, hecho=False)
+
+
+# ---------------------------------------------------------------- ritmo del temario
+
+def test_reparto_termina_antes_de_la_fecha_objetivo(cargada):
+    plan = logica.plan_temario(cargada, HOY, leer_config(cargada))
+    assert len(plan) == 24
+    assert plan[0][0]["titulo"] == "ARQUITECTURA JEE" and plan[0][1] == HOY
+    assert max(f for _, f in plan) <= date(2027, 1, 15)
+    fechas = [f for _, f in plan]
+    assert fechas == sorted(fechas)
+
+
+def test_estudiar_uno_no_adelanta_otro_al_mismo_dia(cargada):
+    cfg = leer_config(cargada)
+    tema = cargada.execute("SELECT id FROM temas WHERE titulo = 'ARQUITECTURA JEE'").fetchone()
+    logica.marcar_tema_estudiado(cargada, tema["id"], HOY)
+    temas_hoy = [i for i in logica.items_del_dia(cargada, HOY, cfg, HOY) if i["tipo"] == "tema"]
+    assert [(t["titulo"], t["hecho"]) for t in temas_hoy] == [("ARQUITECTURA JEE", True)]
+
+
+# ---------------------------------------------------------------- tareas y objetivos
+
+def nueva(conn, **campos):
+    campos.setdefault("tipo", "tarea")
+    cols = ", ".join(campos)
+    cur = conn.execute(f"INSERT INTO tareas ({cols}) VALUES ({', '.join('?' * len(campos))})", list(campos.values()))
+    conn.commit()
+    return cur.lastrowid
+
+
+def test_posponer_tareas(conn):
+    tid = nueva(conn, titulo="Llamar", fecha="2026-11-27")
+    nueva(conn, titulo="Hecha", fecha="2026-11-27", hecha_fecha="2026-11-27")
+    assert logica.posponer_tareas(conn, HOY) == 1
+    t = conn.execute("SELECT * FROM tareas WHERE id = ?", (tid,)).fetchone()
+    assert (t["fecha"], t["veces_pospuesta"]) == ("2026-11-30", 3)
+
+
+def test_cuota_objetivo(conn):
+    oid = nueva(conn, tipo="objetivo", titulo="Física", fecha="2026-11-30", fecha_limite="2026-12-09",
+                total=60, unidad="ejercicios", min_por_unidad=15)
+    obj = conn.execute("SELECT * FROM tareas WHERE id = ?", (oid,)).fetchone()
+    c = logica.cuota_objetivo(conn, obj, HOY, HOY)
+    assert (c["cuota"], c["dias_restantes"]) == (6, 10)
+    logica.marcar_tarea(conn, oid, HOY)
+    c = logica.cuota_objetivo(conn, obj, HOY, HOY)
+    assert (c["hecho_dia"], c["restante_total"]) == (6, 54)
+    # Al día siguiente la cuota se recalcula con lo que queda
+    manana = HOY + timedelta(days=1)
+    assert logica.cuota_objetivo(conn, obj, manana, manana)["cuota"] == 6
+    logica.registrar_progreso(conn, oid, HOY, 60)
+    assert conn.execute("SELECT hecha_fecha FROM tareas WHERE id = ?", (oid,)).fetchone()[0] == "2026-11-30"
+
+
+# ---------------------------------------------------------------- rutina
+
+def test_rutina_respeta_bloques_y_eventos(cargada):
+    cfg = leer_config(cargada)
+    nueva(cargada, tipo="evento", titulo="Cena con Alicia", fecha="2026-11-30", hora_inicio="17:00", hora_fin="19:00")
+    items = logica.items_del_dia(cargada, HOY, cfg, HOY)
+    eventos = logica.eventos_del_dia(cargada, HOY)
+    r = generar_rutina(items, eventos, cfg, HOY, desde_min=9 * 60)
+    fijos = [s for s in r["segmentos"] if s["tipo"] in ("dormir", "comida", "ocio", "evento")]
+    trabajo = [s for s in r["segmentos"] if "clave" in s]
+    for t in trabajo:
+        assert t["ini_min"] >= 9 * 60
+        for f in fijos:
+            assert t["fin_min"] <= f["ini_min"] or t["ini_min"] >= f["fin_min"], (t, f)
+    assert trabajo[0]["tipo"] == "tema"
+    assert r["sin_hueco"], "con 15 repasos atrasados no cabe todo"
+
+
+def test_rutina_empezar_con(cargada):
+    cfg = leer_config(cargada)
+    items = logica.items_del_dia(cargada, HOY, cfg, HOY)
+    clave = next(i["clave"] for i in items if i["titulo"] == "SQL")
+    r = generar_rutina(items, [], cfg, HOY, desde_min=9 * 60, empezar_con=clave)
+    primero = next(s for s in r["segmentos"] if "clave" in s)
+    assert primero["clave"] == clave and primero["inicio"] == "09:00"
+
+
+def test_rutina_finde_hasta_medianoche(conn):
+    cfg = leer_config(conn)
+    sabado = date(2026, 12, 5)
+    r = generar_rutina([], [], cfg, sabado)
+    dormir = [(s["inicio"], s["fin"]) for s in r["segmentos"] if s["tipo"] == "dormir"]
+    assert dormir == [("00:00", "09:30")]  # el sábado la jornada acaba a medianoche
+
+
+# ---------------------------------------------------------------- historial y mensajes
+
+def test_historial_y_mensajes(cargada):
+    nueva(cargada, tipo="evento", titulo="Vacuna gripe", fecha="2026-12-01", hora_inicio="10:00", importante=1)
+    nueva(cargada, titulo="Entregar práctica", fecha="2026-11-30", hecha_fecha="2026-11-30")
+    pend = repaso_pendiente(cargada, "LINUX")
+    logica.marcar_repaso(cargada, pend["id"], HOY)
+    h = logica.historial_semana(cargada, date(2026, 12, 2))
+    assert h["desde"] == "2026-11-30"
+    assert h["totales"]["repasos"] == 1 and h["totales"]["tareas"] == 1
+    assert [d["titulo"] for d in h["destacados"]] == ["Vacuna gripe"]
+    texto = mensajes.mensaje_manana(cargada, HOY, "https://ejemplo")
+    assert "ARQUITECTURA JEE" in texto and "Repasos: 14" in texto
+    assert "Vacuna gripe" in mensajes.mensaje_semana(cargada, HOY)
+
+
+def test_calendario(cargada):
+    cal = logica.calendario(cargada, HOY, HOY + timedelta(days=3), hoy_=HOY)
+    assert len(cal["2026-11-30"]["repasos"]) == 15
+    assert cal["2026-12-01"]["temas"][0]["titulo"] == "XML"
+    assert cal["2026-12-03"]["repasos"][0]["titulo"] == "CONSTITUCION"

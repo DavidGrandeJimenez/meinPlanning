@@ -1,0 +1,90 @@
+# Mein Planning
+
+Planificador personal: oposiciones (temario y repasos espaciados), objetivos con fecha límite
+(trabajos de la uni, ejercicios de física), tareas, eventos (quedadas, citas, planes de Alicia)
+y una rutina diaria de 24 h generada a partir de todo eso.
+
+```
+Móvil / PC ──► Cloudflare Pages (web, PWA) ──► Cloudflare Tunnel ──► Raspberry Pi
+                                                                     ├─ API (FastAPI) ──┐
+                                                                     └─ Bot Telegram ───┴─► SQLite
+```
+
+- **API** (`api/`): la única puerta a la base de datos. Escucha solo en `127.0.0.1:8000`.
+- **Bot** (`bot/`): solo informa (las acciones se hacen en la web). Mensaje de la mañana, aviso
+  antes de cada evento con hora y resumen de la semana el domingo, con copia de la base de datos.
+- **Lógica** (`planning/`): reglas compartidas por la API y el bot. No usa IA.
+- **Web** (`web/`): pendiente.
+
+## Reglas
+
+| Qué | Cómo funciona |
+|---|---|
+| Repasos | Estudio → R1 a los 2 días → R2 a los 7 → R3 a los 21 → y luego cada 21 días, sin fin. El siguiente repaso cuenta desde el día en que **haces** el anterior, no desde el previsto. Los atrasados salen hoy. |
+| Temas nuevos | Los temas sin estudiar se reparten en orden entre hoy y la fecha objetivo (15/01/2027). Si te retrasas, el reparto se recalcula solo. |
+| Tareas | Tienen un día. Si no se hacen, pasan al día siguiente y se cuenta cuántos días llevan pospuestas. |
+| Objetivos | Cantidad total y fecha límite (60 ejercicios, 10 h de trabajo…). La cuota de cada día es lo que queda entre los días que faltan. |
+| Eventos | Fecha, hora opcional y fecha de fin opcional (para varios días). Si "ocupa" está desmarcado (p. ej. un plan de Alicia sin ti), sale en el calendario pero no bloquea la rutina. Los marcados como ⭐ importantes destacan en el historial. |
+| Rutina | Fuera de la jornada es "Dormir"; las comidas, el ocio y los eventos se respetan. Orden: lo que elijas para empezar → urgente → tema nuevo → repasos (más atrasados primero) → objetivos → tareas. Lo que no cabe sale aparte. |
+
+Todo lo configurable (jornada, comidas, ocio, duraciones, hora del mensaje, fecha objetivo)
+está en la tabla `config` y se cambiará desde la web (`PUT /api/config`).
+
+## Desarrollo en el PC
+
+```bash
+python -m venv venv
+venv/Scripts/python -m pip install -r requirements-dev.txt
+venv/Scripts/python -m pytest
+venv/Scripts/python -m planning.seed_temario          # crea data/planning.db con el temario
+venv/Scripts/python -m uvicorn api.main:app --reload  # documentación en http://127.0.0.1:8000/api/docs
+```
+
+## Instalación en la Raspberry Pi (una sola vez)
+
+```bash
+cd ~/projects
+git clone git@github.com:DavidGrandeJimenez/mein-planning.git
+cd mein-planning
+python3 -m venv venv
+venv/bin/python -m pip install -r requirements.txt
+cp .env.example .env && nano .env      # rellenar
+chmod 600 .env
+venv/bin/python -m planning.seed_temario
+
+sudo cp deploy/*.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now mein-planning-api mein-planning-bot
+curl http://127.0.0.1:8000/api/salud
+```
+
+Para que los avisos de caída lleven las últimas líneas del log: `sudo usermod -aG systemd-journal daviduser`.
+
+## Actualizar el código
+
+```bash
+ssh -t daviduser@<ip-pi> ~/projects/mein-planning/deploy/deploy.sh
+```
+
+## Cloudflare (una sola vez)
+
+1. **Dominio**: añádelo a Cloudflare.
+2. **Túnel** (Zero Trust → Networks → Tunnels → Create tunnel, tipo *Cloudflared*): copia el comando de
+   instalación para Debian ARM64 y ejecútalo en la Pi; se instala como servicio. En *Public hostname*:
+   `api.<tu-dominio>` → `HTTP` → `127.0.0.1:8000`.
+3. **Access para la API** (Zero Trust → Access → Applications → Self-hosted, `api.<tu-dominio>`):
+   crea un *Service token* (Access → Service credentials) y una política con acción **Service Auth** que
+   lo incluya. Solo la web (con ese token) podrá llamar a la API.
+4. **Web** (Pages): pendiente de construir. La web llamará a `/api/...` en su propio dominio y una función
+   de Pages reenviará la petición al túnel añadiendo el service token y `X-Api-Key`, así el navegador no
+   ve ninguna clave. Su dominio (`planning.<tu-dominio>`) irá protegido con Access por email.
+
+## Avisos que llegan por Telegram
+
+| Aviso | Cuándo |
+|---|---|
+| ☀️ Lo de hoy | Cada mañana a la hora configurada (si la Pi estaba apagada, hasta 3 h después) |
+| ⏰ Evento | X minutos antes de cada evento con hora (60 por defecto) |
+| 📊 Tu semana + 💾 copia | Domingo a la hora configurada |
+| ✅ Bot arrancado | Cada vez que arranca el bot |
+| ⚠️ / ⛔ | La API o el bot se caen / systemd deja de reintentar |

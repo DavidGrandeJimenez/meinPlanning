@@ -1,0 +1,20 @@
+[Unit]
+Description=Mein Planning - API
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+OnFailure=mein-planning-fallo@mein-planning-api.service
+
+[Service]
+User=daviduser
+WorkingDirectory=/home/daviduser/projects/mein-planning
+EnvironmentFile=/home/daviduser/projects/mein-planning/.env
+# Solo escucha en local: desde fuera se llega por Cloudflare Tunnel
+ExecStart=/home/daviduser/projects/mein-planning/venv/bin/python -m uvicorn api.main:app --host 127.0.0.1 --port 8000
+ExecStopPost=/home/daviduser/projects/mein-planning/deploy/notificar.sh caida mein-planning-api
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

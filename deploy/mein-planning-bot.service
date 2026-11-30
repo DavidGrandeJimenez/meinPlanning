@@ -1,0 +1,19 @@
+[Unit]
+Description=Mein Planning - bot de Telegram
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+OnFailure=mein-planning-fallo@mein-planning-bot.service
+
+[Service]
+User=daviduser
+WorkingDirectory=/home/daviduser/projects/mein-planning
+EnvironmentFile=/home/daviduser/projects/mein-planning/.env
+ExecStart=/home/daviduser/projects/mein-planning/venv/bin/python -u bot/bot.py
+ExecStopPost=/home/daviduser/projects/mein-planning/deploy/notificar.sh caida mein-planning-bot
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
