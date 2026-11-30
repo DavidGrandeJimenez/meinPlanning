@@ -1,13 +1,12 @@
 import { useState } from 'react'
 import { api, useAccion } from '../api'
-import { CATEGORIAS } from '../categorias'
 import { DIAS_CORTOS, DIAS, hoyISO } from '../fechas'
 
 const TIPOS = [
   { valor: 'tarea', nombre: 'Tarea', ayuda: 'Algo puntual para un día. Si no lo haces, pasa al día siguiente.' },
-  { valor: 'objetivo', nombre: 'Objetivo', ayuda: 'Una cantidad con fecha límite. Te dice cuánto toca cada día.' },
-  { valor: 'habito', nombre: 'Hábito', ayuda: 'Se repite los días que elijas, como el ejercicio de física.' },
   { valor: 'evento', nombre: 'Evento', ayuda: 'Con fecha y hora: quedadas, citas, planes de Alicia.' },
+  { valor: 'habito', nombre: 'Hábito', ayuda: 'Se repite los días que elijas, como el ejercicio de física.' },
+  { valor: 'objetivo', nombre: 'Objetivo', ayuda: 'Una cantidad con fecha límite. Te dice cuánto toca cada día.' },
 ]
 
 const VACIO = {
@@ -33,7 +32,7 @@ function paraEnviar(v) {
   const n = (x) => (x === '' || x === null ? null : Number(x))
   const t = (x) => (x === '' ? null : x)
   const datos = {
-    tipo: v.tipo, titulo: v.titulo.trim(), categoria: v.categoria.trim() || 'personal',
+    tipo: v.tipo, titulo: v.titulo.trim(), categoria: v.categoria || 'personal', // ya no se muestra; se conserva la que tuviera
     prioridad: Number(v.prioridad), importante: v.importante, ocupa: v.ocupa, notas: t(v.notas),
     fecha: t(v.fecha), fecha_limite: t(v.fecha_limite),
   }
@@ -187,25 +186,16 @@ export default function FormTarea({ tarea, defecto, onListo }) {
         </>
       )}
 
-      <div className="fila-campos">
-        <label className="campo">
-          <span>Categoría</span>
-          <input list="categorias" value={v.categoria} onChange={cambiar('categoria')} />
-          <datalist id="categorias">
-            {CATEGORIAS.map((c) => <option key={c} value={c} />)}
-          </datalist>
+      {v.tipo !== 'evento' && (
+        <label className="campo corto">
+          <span>Prioridad</span>
+          <select value={v.prioridad} onChange={cambiar('prioridad')}>
+            <option value="1">Baja</option>
+            <option value="2">Normal</option>
+            <option value="3">Alta</option>
+          </select>
         </label>
-        {v.tipo !== 'evento' && (
-          <label className="campo">
-            <span>Prioridad</span>
-            <select value={v.prioridad} onChange={cambiar('prioridad')}>
-              <option value="1">Baja</option>
-              <option value="2">Normal</option>
-              <option value="3">Alta</option>
-            </select>
-          </label>
-        )}
-      </div>
+      )}
 
       {(v.tipo === 'evento' || v.tipo === 'tarea') && (
         <label className="interruptor">

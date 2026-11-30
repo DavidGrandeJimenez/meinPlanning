@@ -31,7 +31,6 @@ export function colorDe(tipo) {
   return (TIPOS[tipo] || TIPOS.fijo).color
 }
 
-export const CATEGORIAS = ['oposiciones', 'uni', 'física', 'alicia', 'amigos', 'familia', 'salud', 'casa', 'personal']
 
 /** Texto secundario de un elemento del día, y un aviso aparte si va con retraso. */
 export function detalleItem(item) {

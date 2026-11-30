@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { useDatos } from '../api'
-import { CATEGORIAS } from '../categorias'
 import Estado from '../components/Estado'
 import Icono from '../components/Icono'
 import { DIAS_CORTOS, fechaCorta, fechaRelativa, hoyISO, sumarDias } from '../fechas'
@@ -8,9 +7,9 @@ import { useUI } from '../ui'
 
 const GRUPOS = [
   { tipo: 'tarea', titulo: 'Tareas', color: 'azul', vacio: 'Sin tareas pendientes.' },
-  { tipo: 'objetivo', titulo: 'Objetivos', color: 'naranja', vacio: 'Añade un objetivo para repartir un trabajo largo en cuotas diarias.' },
-  { tipo: 'habito', titulo: 'Cada día', color: 'azul', vacio: 'Sin hábitos.' },
   { tipo: 'evento', titulo: 'Eventos', color: 'violeta', vacio: 'Sin eventos próximos.' },
+  { tipo: 'habito', titulo: 'Hábitos', color: 'azul', vacio: 'Sin hábitos.' },
+  { tipo: 'objetivo', titulo: 'Objetivos', color: 'naranja', vacio: 'Añade un objetivo para repartir un trabajo largo en cuotas diarias.' },
 ]
 
 function meta(t, hoy) {
@@ -85,12 +84,10 @@ function Oposiciones({ hoy }) {
 
 export default function Tareas() {
   const [estado, setEstado] = useState('pendientes')
-  const [categoria, setCategoria] = useState('')
   const { datos, error, cargando } = useDatos(`/tareas?estado=${estado}`)
   const { abrirFormulario } = useUI()
   const hoy = hoyISO()
-  const lista = (datos || []).filter((t) => !categoria || t.categoria === categoria)
-  const categorias = [...new Set([...(datos || []).map((t) => t.categoria), ...CATEGORIAS])]
+  const lista = datos || []
 
   return (
     <div className="tareas">
@@ -111,19 +108,11 @@ export default function Tareas() {
             </label>
           ))}
         </fieldset>
-        <label className="campo en-linea">
-          <span>Categoría</span>
-          <select value={categoria} onChange={(e) => setCategoria(e.target.value)}>
-            <option value="">Todas</option>
-            {categorias.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-        </label>
       </div>
 
       {!datos && <Estado error={error} cargando={cargando} />}
       {datos && (
         <div className="grupos">
-          {estado === 'pendientes' && !categoria && <Oposiciones hoy={hoy} />}
           {GRUPOS.map((g) => {
             const filas = lista.filter((t) => t.tipo === g.tipo)
             if (estado === 'hechas' && !filas.length) return null
@@ -143,7 +132,6 @@ export default function Tareas() {
                           </span>
                           <span className="elemento-meta">
                             {meta(t, hoy)}
-                            {t.categoria !== 'personal' && <span className="categoria">{t.categoria}</span>}
                           </span>
                           {t.tipo === 'objetivo' && (
                             <span className="barra" aria-hidden="true">
@@ -158,6 +146,7 @@ export default function Tareas() {
               </section>
             )
           })}
+          {estado === 'pendientes' && <Oposiciones hoy={hoy} />}
         </div>
       )}
     </div>

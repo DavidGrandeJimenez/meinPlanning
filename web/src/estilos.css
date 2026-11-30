@@ -801,15 +801,6 @@ button.titulo-fila:hover { text-decoration: underline; text-underline-offset: 4p
 a.elemento-boton { color: inherit; text-decoration: none; box-sizing: border-box; }
 .elemento-titulo { font-size: 17px; font-weight: 600; line-height: 1.3; }
 .elemento-meta { font-size: 14px; color: var(--lapiz); }
-.categoria {
-  display: inline-block;
-  margin-left: 8px;
-  padding: 0 6px;
-  border: 1px solid var(--linea);
-  border-radius: 4px;
-  font-size: 12px;
-  line-height: 1.5;
-}
 .elemento-boton .barra { margin-top: 6px; max-width: 280px; }
 
 /* ------------------------------------------------------------ temario */
