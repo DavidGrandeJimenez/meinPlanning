@@ -1,0 +1,13 @@
+[Unit]
+Description=mein-planning - buscar actualizaciones en GitHub e instalarlas
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=daviduser
+WorkingDirectory=/home/daviduser/projects/mein-planning
+EnvironmentFile=-/home/daviduser/projects/mein-planning/.env
+# Sin preguntas: si la clave SSH pide contraseña, falla en lugar de quedarse esperando
+Environment=GIT_SSH_COMMAND=ssh -o BatchMode=yes
+ExecStart=/home/daviduser/projects/mein-planning/deploy/autoactualizar.sh

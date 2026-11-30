@@ -88,6 +88,29 @@ curl -s -X PUT http://127.0.0.1:8000/api/dias/$(date +%F)/limite-repasos   -H "X
 ssh -t daviduser@<ip-pi> ~/projects/mein-planning/deploy/deploy.sh
 ```
 
+## Actualización automática
+
+Cada 5 minutos la Pi mira si hay commits nuevos en GitHub. Si los hay, los baja, instala dependencias, reinicia
+`mein-planning-api` y `mein-planning-bot` y comprueba que funciona (la API debe responder). Te avisa por Telegram de cada actualización. Si algo falla, vuelve a
+la versión anterior, te avisa y no reintenta ese commit hasta que subas otro. Sin cambios, no hace nada.
+
+Activarla, una sola vez, en la Pi:
+
+```bash
+cd ~/projects/mein-planning
+git pull --ff-only && chmod +x deploy/*.sh
+# Reiniciar los servicios sin contraseña (solo eso). visudo -c comprueba que la regla es válida.
+sudo install -m 440 deploy/sudoers-actualizar /etc/sudoers.d/mein-planning-actualizar && sudo visudo -c
+sudo cp deploy/mein-planning-actualizar.service deploy/mein-planning-actualizar.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now mein-planning-actualizar.timer
+```
+
+Comprobar: `systemctl list-timers mein-planning-actualizar.timer` y `journalctl -u mein-planning-actualizar -n 30`.
+Necesita que `git fetch` funcione sin pedir nada: la clave SSH de la Pi para GitHub no puede tener contraseña.
+Lo que no se actualiza solo: cambios en los ficheros `.service` o `.timer` (hay que volver a copiarlos) y el `.env`.
+`deploy/deploy.sh` sigue sirviendo para actualizar a mano.
+
 ## Publicar la web (una sola vez)
 
 Guía paso a paso (Tailscale Funnel, Cloudflare Pages, Access y secretos): [docs/despliegue.md](docs/despliegue.md).
