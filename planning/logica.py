@@ -344,6 +344,7 @@ def items_del_dia(conn: sqlite3.Connection, dia: date, cfg: dict | None = None, 
             "hecho": bool(r["hecho_fecha"]),
             "prioridad": 3 if retraso > 0 else 2,
             "fecha_ref": r["fecha_prevista"],
+            "n": r["n"], "bloque": r["bloque"], "numero": r["numero"], "retraso": retraso,
         })
 
     # Tema nuevo: hoy, el siguiente sin estudiar (o los que ya hayas estudiado hoy).
@@ -365,6 +366,7 @@ def items_del_dia(conn: sqlite3.Connection, dia: date, cfg: dict | None = None, 
                 "hecho": bool(tema["estudiado_fecha"]),
                 "prioridad": 2,
                 "fecha_ref": None,
+                "bloque": tema["bloque"], "numero": tema["numero"],
             })
 
     # Objetivos con cuota

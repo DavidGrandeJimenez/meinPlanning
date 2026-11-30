@@ -41,13 +41,13 @@ def test_carga_repasos_hechos_y_pendientes(cargada):
     # LINUX: R1 23/10, R2 30/10 hechos; R3 20/11 pendiente (desde el 20/11 no hay nada hecho)
     hechos = cargada.execute(
         "SELECT n, hecho_fecha FROM repasos r JOIN temas t ON t.id = r.tema_id "
-        "WHERE t.titulo = 'LINUX' AND hecho_fecha IS NOT NULL ORDER BY n"
+        "WHERE t.titulo = 'Linux' AND hecho_fecha IS NOT NULL ORDER BY n"
     ).fetchall()
     assert [(h["n"], h["hecho_fecha"]) for h in hechos] == [(1, "2026-10-23"), (2, "2026-10-30")]
-    pend = repaso_pendiente(cargada, "LINUX")
+    pend = repaso_pendiente(cargada, "Linux")
     assert (pend["n"], pend["fecha_prevista"]) == (3, "2026-11-20")
     # CONSTITUCION: R3 12/11 hecho, R4 3/12 pendiente (no atrasado)
-    pend = repaso_pendiente(cargada, "CONSTITUCION")
+    pend = repaso_pendiente(cargada, "Constitución")
     assert (pend["n"], pend["fecha_prevista"]) == (4, "2026-12-03")
     # Fechas de enero van a 2027
     pend = repaso_pendiente(cargada, "UML")
@@ -62,18 +62,18 @@ def test_carga_dos_veces_no_duplica(cargada):
 # ---------------------------------------------------------------- repasos
 
 def test_repaso_siguiente_cuenta_desde_el_dia_hecho(cargada):
-    pend = repaso_pendiente(cargada, "LINUX")  # R3, previsto el 20/11
+    pend = repaso_pendiente(cargada, "Linux")  # R3, previsto el 20/11
     logica.marcar_repaso(cargada, pend["id"], HOY)
-    sig = repaso_pendiente(cargada, "LINUX")
+    sig = repaso_pendiente(cargada, "Linux")
     assert sig["n"] == 4
     assert sig["fecha_prevista"] == (HOY + timedelta(days=21)).isoformat()
 
 
 def test_desmarcar_repaso(cargada):
-    pend = repaso_pendiente(cargada, "LINUX")
+    pend = repaso_pendiente(cargada, "Linux")
     logica.marcar_repaso(cargada, pend["id"], HOY)
     logica.marcar_repaso(cargada, pend["id"], HOY, hecho=False)
-    vuelta = repaso_pendiente(cargada, "LINUX")
+    vuelta = repaso_pendiente(cargada, "Linux")
     assert (vuelta["id"], vuelta["n"]) == (pend["id"], 3)
 
 
@@ -91,7 +91,7 @@ def test_estudiar_tema_crea_repaso_1(cargada):
 
 
 def test_no_desmarcar_tema_con_repasos_hechos(cargada):
-    tema = cargada.execute("SELECT id FROM temas WHERE titulo = 'LINUX'").fetchone()
+    tema = cargada.execute("SELECT id FROM temas WHERE titulo = 'Linux'").fetchone()
     with pytest.raises(ValueError):
         logica.marcar_tema_estudiado(cargada, tema["id"], HOY, hecho=False)
 
@@ -102,7 +102,7 @@ def test_siguiente_tema_sale_cada_dia_hasta_marcarlo(cargada):
     cfg = leer_config(cargada)
     for dia in (HOY, HOY + timedelta(days=1), HOY + timedelta(days=5)):
         temas = [i for i in logica.items_del_dia(cargada, dia, cfg, dia) if i["tipo"] == "tema"]
-        assert [t["titulo"] for t in temas] == ["ARQUITECTURA JEE"]
+        assert [t["titulo"] for t in temas] == ["Arquitectura JEE"]
     # En días futuros (vistos desde hoy) no se planifica ningún tema
     futuros = logica.items_del_dia(cargada, HOY + timedelta(days=1), cfg, HOY)
     assert not [i for i in futuros if i["tipo"] == "tema"]
@@ -121,10 +121,10 @@ def test_al_estudiarlo_el_siguiente_sale_al_dia_siguiente(cargada):
 
 def test_estudiar_uno_no_adelanta_otro_al_mismo_dia(cargada):
     cfg = leer_config(cargada)
-    tema = cargada.execute("SELECT id FROM temas WHERE titulo = 'ARQUITECTURA JEE'").fetchone()
+    tema = cargada.execute("SELECT id FROM temas WHERE titulo = 'Arquitectura JEE'").fetchone()
     logica.marcar_tema_estudiado(cargada, tema["id"], HOY)
     temas_hoy = [i for i in logica.items_del_dia(cargada, HOY, cfg, HOY) if i["tipo"] == "tema"]
-    assert [(t["titulo"], t["hecho"]) for t in temas_hoy] == [("ARQUITECTURA JEE", True)]
+    assert [(t["titulo"], t["hecho"]) for t in temas_hoy] == [("Arquitectura JEE", True)]
 
 
 # ---------------------------------------------------------------- tareas y objetivos
@@ -203,23 +203,23 @@ def test_rutina_finde_hasta_medianoche(conn):
 def test_historial_y_mensajes(cargada):
     nueva(cargada, tipo="evento", titulo="Vacuna gripe", fecha="2026-12-01", hora_inicio="10:00", importante=1)
     nueva(cargada, titulo="Entregar práctica", fecha="2026-11-30", hecha_fecha="2026-11-30")
-    pend = repaso_pendiente(cargada, "LINUX")
+    pend = repaso_pendiente(cargada, "Linux")
     logica.marcar_repaso(cargada, pend["id"], HOY)
     h = logica.historial_semana(cargada, date(2026, 12, 2))
     assert h["desde"] == "2026-11-30"
     assert h["totales"]["repasos"] == 1 and h["totales"]["tareas"] == 1
     assert [d["titulo"] for d in h["destacados"]] == ["Vacuna gripe"]
     texto = mensajes.mensaje_manana(cargada, HOY, "https://ejemplo")
-    assert "ARQUITECTURA JEE" in texto and "Repasos: 14" in texto
+    assert "Arquitectura JEE" in texto and "Repasos: 14" in texto
     assert "Vacuna gripe" in mensajes.mensaje_semana(cargada, HOY)
 
 
 def test_calendario(cargada):
     cal = logica.calendario(cargada, HOY, HOY + timedelta(days=3), hoy_=HOY)
     assert len(cal["2026-11-30"]["repasos"]) == 15
-    assert cal["2026-11-30"]["temas"] == [{"titulo": "ARQUITECTURA JEE", "hecho": False}]
+    assert cal["2026-11-30"]["temas"] == [{"titulo": "Arquitectura JEE", "hecho": False}]
     assert cal["2026-12-01"]["temas"] == []
-    assert cal["2026-12-03"]["repasos"][0]["titulo"] == "CONSTITUCION"
+    assert cal["2026-12-03"]["repasos"][0]["titulo"] == "Constitución"
 
 
 # ---------------------------------------------------------------- excepciones, hábitos y ocio
@@ -228,10 +228,10 @@ def test_limite_de_repasos_del_dia(cargada):
     cfg = leer_config(cargada)
     logica.guardar_ajustes_dia(cargada, HOY, max_repasos=1)
     repasos = [i for i in logica.items_del_dia(cargada, HOY, cfg, HOY) if i["tipo"] == "repaso"]
-    assert [r["titulo"] for r in repasos] == ["LINUX"]  # el más atrasado
+    assert [r["titulo"] for r in repasos] == ["Linux"]  # el más atrasado
     logica.marcar_item(cargada, repasos[0]["clave"], HOY)
     repasos = [i for i in logica.items_del_dia(cargada, HOY, cfg, HOY) if i["tipo"] == "repaso"]
-    assert [(r["titulo"], r["hecho"]) for r in repasos] == [("LINUX", True)]
+    assert [(r["titulo"], r["hecho"]) for r in repasos] == [("Linux", True)]
     assert "14 repasos más esperan" in mensajes.mensaje_manana(cargada, HOY)
     # Al día siguiente no hay límite
     manana = HOY + timedelta(days=1)
@@ -268,3 +268,19 @@ def test_ocio_minimo_cuando_ya_es_tarde(conn):
     r = generar_rutina([], [], cfg, HOY, desde_min=23 * 60)
     ocio = sum(s["fin_min"] - s["ini_min"] for s in r["segmentos"] if s["tipo"] == "ocio")
     assert ocio <= 120 + 90  # no inventa horas que no hay
+
+
+def test_empezar_con_todos_los_repasos(cargada):
+    cfg = leer_config(cargada)
+    items = logica.items_del_dia(cargada, HOY, cfg, HOY)
+    r = generar_rutina(items, [], cfg, HOY, desde_min=9 * 60, empezar_con="tipo:repaso")
+    tipos = [s["tipo"] for s in r["segmentos"] if "clave" in s][:3]
+    assert tipos == ["repaso", "repaso", "repaso"]
+
+
+def test_ningun_trozo_menor_de_25_min(conn):
+    cfg = leer_config(conn)
+    item = {"clave": "tarea:1", "tipo": "tarea", "titulo": "X", "duracion_min": 120, "hecho": False, "prioridad": 2}
+    r = generar_rutina([item], [], cfg, HOY, desde_min=12 * 60 + 40)  # hueco de 110 min hasta la comida
+    trozos = [s["fin_min"] - s["ini_min"] for s in r["segmentos"] if "clave" in s]
+    assert sum(trozos) == 120 and min(trozos) >= 25

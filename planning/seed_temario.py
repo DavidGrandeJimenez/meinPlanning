@@ -91,6 +91,52 @@ SEGURIDAD EN REDES	19/11	21/11	28/11	19/12	9/01
 VIRTUALIZACION	19/11	21/11	28/11	19/12	9/01
 """
 
+# Cómo se muestra cada título (el original va en mayúsculas)
+NOMBRES = {
+    "INFORMATICA BASICA": "Informática básica",
+    "JAVA": "Java",
+    "MODELO TCP/IP": "Modelo TCP/IP",
+    "CONSTITUCION": "Constitución",
+    "SISTEMAS OPERATIVOS": "Sistemas operativos",
+    "PERIFERICOS": "Periféricos",
+    "LAS CORTES": "Las Cortes",
+    "GOBIERNO": "Gobierno",
+    "LINUX": "Linux",
+    "ENTIDAD RELACION - DFD": "Entidad-relación y DFD",
+    "DISEÑO BBDD": "Diseño de BBDD",
+    "LEY DE TRANSPARENCIA": "Ley de Transparencia",
+    "AGENDA 2030 Y ODS": "Agenda 2030 y ODS",
+    "EEDD Y ALGORITMOS": "EEDD y algoritmos",
+    "SERVICIOS WEB": "Servicios web",
+    "CORREO ELECTRONICO": "Correo electrónico",
+    "ADMON SSOO": "Administración de SSOO",
+    "IGUALDAD Y DEPENDEN": "Igualdad y dependencia",
+    "SEGURIDAD EN REDES": "Seguridad en redes",
+    "VIRTUALIZACION": "Virtualización",
+    "ARQUITECTURA JEE": "Arquitectura JEE",
+    "AGENDA DIGITAL 2026": "Agenda Digital 2026",
+    "SOCIEDAD INFORMACION": "Sociedad de la información",
+    "WINDOWS Y MOVILES": "Windows y móviles",
+    "PATRONES": "Patrones",
+    "ADMON REDES": "Administración de redes",
+    "INTERNET HTTP(S)": "Internet y HTTP(S)",
+    "PROTECCION DE DATOS": "Protección de datos",
+    "REDES LAN": "Redes LAN",
+    "SCRIPT FRONT": "Scripts de front-end",
+    "SCRIPT BACK": "Scripts de back-end",
+    "ACCESO ELECTRONICO": "Acceso electrónico",
+    "INSTRUMENTOS ACCESO": "Instrumentos de acceso",
+    "NOSQL": "NoSQL",
+    "METODOLOGIA Y VERSION": "Metodología y versiones",
+    "REDES CONMUTACION": "Redes de conmutación",
+    "REDES MOVILES Y WIFI": "Redes móviles y wifi",
+    "SERVICIOS COMUNES": "Servicios comunes",
+    "ACCESIBILIDAD": "Accesibilidad",
+    "ADMON BBDD": "Administración de BBDD",
+    "SEGURIDAD SI Y CPD": "Seguridad de SI y CPD",
+    "MICROSERVICIOS": "Microservicios",
+}
+
 # Los repasos previstos desde este día en adelante NO están hechos
 PENDIENTES_DESDE = date(2026, 11, 20)
 
@@ -113,7 +159,7 @@ def cargar(conn) -> None:
     for orden, (bloque, numero, titulo) in enumerate(_filas(TEMARIO), 1):
         cur = conn.execute(
             "INSERT INTO temas (orden, bloque, numero, titulo) VALUES (?, ?, ?, ?)",
-            (orden, int(bloque), int(numero), titulo),
+            (orden, int(bloque), int(numero), NOMBRES.get(titulo, titulo)),
         )
         ids[titulo] = cur.lastrowid
 
@@ -148,7 +194,7 @@ def cargar(conn) -> None:
 
 HABITOS = [
     # título, categoría, minutos (todos los días)
-    ("Ejercicio de física", "fisica", 60),
+    ("Ejercicio de física", "física", 60),
 ]
 
 

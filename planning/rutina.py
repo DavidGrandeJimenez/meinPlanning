@@ -1,7 +1,7 @@
 """Rutina del día: coloca lo pendiente en los huecos que dejan el sueño, las comidas, el ocio y los eventos.
 
 Es un reparto determinista (sin IA):
-  1. Lo que hayas elegido para empezar.
+  1. Lo que hayas elegido para empezar (una actividad, o un tipo entero como "tipo:repaso").
   2. Tareas y objetivos urgentes (prioridad alta o a 3 días o menos de la entrega).
   3. Tema nuevo (lo que más concentración pide, antes de cansarte).
   4. Repasos, primero los más atrasados.
@@ -58,8 +58,9 @@ def _segmento(a: int, b: int, tipo: str, titulo: str, **extra) -> dict:
 
 def _clave_orden(item: dict, empezar_con: str | None):
     urgente = item["tipo"] in ("tarea", "objetivo") and item["prioridad"] >= 3
+    elegido = item["clave"] == empezar_con or empezar_con == f"tipo:{item['tipo']}"
     return (
-        0 if item["clave"] == empezar_con else 1,
+        0 if elegido else 1,
         0 if urgente else 1,
         ORDEN_TIPO.get(item["tipo"], 9),
         -item["prioridad"],
@@ -136,6 +137,8 @@ def generar_rutina(
             if hueco <= 0 or hueco < min(restante, MIN_TROZO):
                 continue
             usar = min(restante, hueco)
+            if 0 < restante - usar < MIN_TROZO and usar - MIN_TROZO >= MIN_TROZO:
+                usar = restante - MIN_TROZO  # que el último trozo no quede ridículo
             partes.append(_segmento(a, a + usar, item["tipo"], item["titulo"], clave=item["clave"], detalle=item.get("detalle", "")))
             libres[idx] = (a + usar + pausa, z)
             restante -= usar
