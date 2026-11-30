@@ -401,6 +401,9 @@ a { color: inherit; text-underline-offset: 3px; }
 .segmentos input { position: absolute; opacity: 0; pointer-events: none; }
 .segmentos label:has(input:focus-visible) { outline: 2.5px solid var(--azul); outline-offset: 1px; }
 .segmentos.pequenos label { padding: 5px 10px; font-size: 14px; }
+.segmentos.bloqueado { border-style: dashed; }
+.segmentos.bloqueado label { cursor: default; }
+.segmentos.bloqueado label:not(.activo) { opacity: 0.4; }
 
 .dias-semana {
   display: flex;
@@ -795,6 +798,7 @@ button.titulo-fila:hover { text-decoration: underline; text-underline-offset: 4p
   text-align: left;
 }
 .elemento-boton:hover { background: var(--resalte); }
+a.elemento-boton { color: inherit; text-decoration: none; box-sizing: border-box; }
 .elemento-titulo { font-size: 17px; font-weight: 600; line-height: 1.3; }
 .elemento-meta { font-size: 14px; color: var(--lapiz); }
 .categoria {

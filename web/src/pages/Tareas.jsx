@@ -3,7 +3,7 @@ import { useDatos } from '../api'
 import { CATEGORIAS } from '../categorias'
 import Estado from '../components/Estado'
 import Icono from '../components/Icono'
-import { DIAS_CORTOS, fechaCorta, fechaRelativa, hoyISO } from '../fechas'
+import { DIAS_CORTOS, fechaCorta, fechaRelativa, hoyISO, sumarDias } from '../fechas'
 import { useUI } from '../ui'
 
 const GRUPOS = [
@@ -33,6 +33,54 @@ function meta(t, hoy) {
     default:
       return ''
   }
+}
+
+const MAX_REPASOS = 5
+
+/** Lo de las oposiciones: siguiente tema y repasos de la próxima semana. Se marcan en Hoy y en Temario. */
+function Oposiciones({ hoy }) {
+  const { datos } = useDatos('/temario')
+  if (!datos) return null
+  const siguiente = datos.temas.find((t) => t.es_siguiente)
+  const limite = sumarDias(hoy, 7)
+  const repasos = datos.temas
+    .filter((t) => t.proximo_repaso && t.proximo_repaso.fecha_prevista <= limite)
+    .sort((a, b) => a.proximo_repaso.fecha_prevista.localeCompare(b.proximo_repaso.fecha_prevista))
+  const cuando = (f) => {
+    if (f < hoy) return `Atrasado desde ${fechaCorta(f)}`
+    const r = fechaRelativa(f, hoy)
+    return r.charAt(0).toUpperCase() + r.slice(1)
+  }
+  return (
+    <section aria-labelledby="g-oposiciones">
+      <h2 id="g-oposiciones" className="titulo-seccion">Oposiciones</h2>
+      <p className="ayuda">Se marcan en Hoy o en Temario. Aquí ves lo que viene en los próximos 7 días.</p>
+      <ul className="lista">
+        {siguiente && (
+          <li className="elemento c-amarillo">
+            <a className="elemento-boton" href="#/temario">
+              <span className="elemento-titulo">{siguiente.titulo}</span>
+              <span className="elemento-meta">Siguiente tema por estudiar, B{siguiente.bloque} T{siguiente.numero}</span>
+            </a>
+          </li>
+        )}
+        {repasos.slice(0, MAX_REPASOS).map((t) => (
+          <li key={t.id} className="elemento c-rosa">
+            <a className="elemento-boton" href="#/temario">
+              <span className="elemento-titulo">{t.titulo}</span>
+              <span className="elemento-meta">
+                {cuando(t.proximo_repaso.fecha_prevista)}, repaso {t.proximo_repaso.n}, B{t.bloque} T{t.numero}
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+      {repasos.length > MAX_REPASOS && (
+        <p className="ayuda"><a href="#/temario">Ver los {repasos.length} repasos en Temario</a></p>
+      )}
+      {!siguiente && !repasos.length && <p className="vacio">Nada de oposiciones en los próximos 7 días.</p>}
+    </section>
+  )
 }
 
 export default function Tareas() {
@@ -75,6 +123,7 @@ export default function Tareas() {
       {!datos && <Estado error={error} cargando={cargando} />}
       {datos && (
         <div className="grupos">
+          {estado === 'pendientes' && !categoria && <Oposiciones hoy={hoy} />}
           {GRUPOS.map((g) => {
             const filas = lista.filter((t) => t.tipo === g.tipo)
             if (estado === 'hechas' && !filas.length) return null

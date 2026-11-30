@@ -76,18 +76,20 @@ export default function FormTarea({ tarea, defecto, onListo }) {
 
   return (
     <form className="formulario" onSubmit={guardar}>
-      {!tarea && (
-        <fieldset className="segmentos">
-          <legend className="oculto">Qué quieres añadir</legend>
-          {TIPOS.map((t) => (
-            <label key={t.valor} className={v.tipo === t.valor ? 'activo' : ''}>
-              <input type="radio" name="tipo" value={t.valor} checked={v.tipo === t.valor} onChange={cambiar('tipo')} />
-              {t.nombre}
-            </label>
-          ))}
-        </fieldset>
-      )}
-      <p className="ayuda">{tipo.ayuda}</p>
+      {/* Al editar se ve el tipo pero no se cambia: cada tipo guarda datos distintos */}
+      <fieldset className={`segmentos${tarea ? ' bloqueado' : ''}`} disabled={!!tarea}>
+        <legend className="oculto">{tarea ? 'Tipo' : 'Qué quieres añadir'}</legend>
+        {TIPOS.map((t) => (
+          <label key={t.valor} className={v.tipo === t.valor ? 'activo' : ''}>
+            <input type="radio" name="tipo" value={t.valor} checked={v.tipo === t.valor} onChange={cambiar('tipo')} />
+            {t.nombre}
+          </label>
+        ))}
+      </fieldset>
+      <p className="ayuda">
+        {tipo.ayuda}
+        {tarea && ' El tipo no se puede cambiar: para otro tipo, bórralo y créalo de nuevo.'}
+      </p>
 
       <label className="campo">
         <span>Título</span>
