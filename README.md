@@ -102,4 +102,6 @@ Pruebas de la función de Pages que reenvía a la Pi: `cd web && npm test`.
 | ⏰ Evento | X minutos antes de cada evento con hora (60 por defecto) |
 | 📊 Tu semana + 💾 copia | Domingo a la hora configurada |
 | ✅ Bot arrancado | Cada vez que arranca el bot |
+
+Comandos: `/hoy`, `/semana`, `/copia` y `/help` (también salen en el botón "/" del chat).
 | ⚠️ / ⛔ | La API o el bot se caen / systemd deja de reintentar |

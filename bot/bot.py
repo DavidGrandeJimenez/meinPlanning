@@ -3,7 +3,7 @@
 - Mensaje de la mañana con lo que toca hoy (hora configurable desde la web).
 - Resumen de la semana el domingo por la noche, con una copia de la base de datos.
 - Aviso antes de cada evento con hora.
-- Comandos: /hoy, /semana, /copia.
+- Comandos: /hoy, /semana, /copia, /help.
 Solo responde a ADMIN_CHAT_ID.
 """
 import logging
@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from dotenv import load_dotenv
-from telegram import Update
+from telegram import BotCommand, BotCommandScopeChat, Update
 from telegram.constants import ParseMode
 from telegram.ext import Application, CommandHandler, ContextTypes, filters
 
@@ -41,6 +41,14 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 log = logging.getLogger("mein-planning-bot")
 
 solo_admin = filters.Chat(chat_id=ADMIN_CHAT_ID)
+
+# Una sola lista: la usan /help y el menú de comandos de Telegram (el botón "/")
+COMANDOS = [
+    ("hoy", "Lo que toca hoy (el mensaje de la mañana)"),
+    ("semana", "Resumen de esta semana"),
+    ("copia", "Copia de seguridad de la base de datos"),
+    ("help", "Esta ayuda"),
+]
 
 
 async def enviar(ctx: ContextTypes.DEFAULT_TYPE, texto: str) -> None:
@@ -125,17 +133,37 @@ async def cmd_copia(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
     await enviar_copia(ctx)
 
 
+def texto_ayuda() -> str:
+    lineas = ["🤖 <b>Comandos</b>"] + [f"/{c} – {d}" for c, d in COMANDOS]
+    lineas += [
+        "",
+        "🔔 <b>Avisos automáticos</b>",
+        "• Cada mañana, lo que toca hoy",
+        "• Antes de cada evento con hora",
+        "• El domingo, el resumen de la semana y la copia de seguridad",
+        "Las horas se cambian en Ajustes de la web.",
+    ]
+    if WEB_URL:
+        lineas += ["", f"Tareas, repasos y rutina se gestionan en la web: {WEB_URL}"]
+    return "\n".join(lineas)
+
+
+async def cmd_ayuda(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
+    await enviar(ctx, texto_ayuda())
+
+
 async def cmd_start(update: Update, ctx: ContextTypes.DEFAULT_TYPE) -> None:
-    await enviar(
-        ctx,
-        "Hola 👋 Cada mañana te mando lo que toca hoy y el domingo el resumen de la semana.\n"
-        "/hoy · lo de hoy\n/semana · resumen de esta semana\n/copia · copia de la base de datos"
-        + (f"\n\nLas tareas se gestionan en la web: {WEB_URL}" if WEB_URL else ""),
-    )
+    await enviar(ctx, "Hola 👋 Soy el bot de Mein Planning.\n\n" + texto_ayuda())
 
 
 async def al_arrancar(app: Application) -> None:
     conectar().close()
+    try:
+        await app.bot.set_my_commands(
+            [BotCommand(c, d) for c, d in COMANDOS], scope=BotCommandScopeChat(ADMIN_CHAT_ID)
+        )
+    except Exception:
+        log.exception("No se ha podido registrar el menú de comandos")
     await app.bot.send_message(ADMIN_CHAT_ID, "✅ Mein Planning: bot arrancado")
 
 
@@ -145,6 +173,7 @@ def main() -> None:
     app.add_handler(CommandHandler("hoy", cmd_hoy, filters=solo_admin))
     app.add_handler(CommandHandler("semana", cmd_semana, filters=solo_admin))
     app.add_handler(CommandHandler("copia", cmd_copia, filters=solo_admin))
+    app.add_handler(CommandHandler(["help", "ayuda"], cmd_ayuda, filters=solo_admin))
     app.job_queue.run_repeating(cada_minuto, interval=60, first=5)
     log.info("Bot en marcha")
     app.run_polling(allowed_updates=Update.ALL_TYPES)

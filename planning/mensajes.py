@@ -66,7 +66,7 @@ def mensaje_manana(conn, dia: date, web_url: str = "") -> str:
 
     habitos = [i for i in items if i["tipo"] == "habito"]
     if habitos:
-        partes += ["", "🔁 <b>Cada día</b>"]
+        partes += ["", "🔁 <b>Hábitos</b>"]
         partes += [f"• {escape(h['titulo'])} ({h['duracion_min']} min)" for h in habitos]
 
     objetivos = [i for i in items if i["tipo"] == "objetivo"]
