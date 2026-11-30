@@ -2,6 +2,7 @@
 
 Todas las fechas son de Europe/Madrid y se guardan como texto ISO (AAAA-MM-DD).
 """
+import json
 import math
 import sqlite3
 from datetime import date, datetime, timedelta
@@ -217,6 +218,9 @@ def marcar_tarea(conn: sqlite3.Connection, tarea_id: int, dia: date, hecho: bool
     t = conn.execute("SELECT * FROM tareas WHERE id = ?", (tarea_id,)).fetchone()
     if t is None:
         raise LookupError("Esa tarea no existe")
+    if t["tipo"] == "habito":
+        marcar_habito(conn, tarea_id, dia, hecho)
+        return
     if t["tipo"] == "objetivo":
         if hecho:
             c = cuota_objetivo(conn, t, dia, dia)
@@ -239,8 +243,55 @@ def marcar_item(conn: sqlite3.Connection, clave: str, dia: date, hecho: bool = T
         marcar_repaso(conn, ident, dia, hecho)
     elif tipo in ("tarea", "objetivo"):
         marcar_tarea(conn, ident, dia, hecho)
+    elif tipo == "habito":
+        marcar_habito(conn, ident, dia, hecho)
     else:
         raise LookupError("Clave no válida")
+
+
+# ---------------------------------------------------------------- hábitos
+
+def dias_habito(h) -> list[int]:
+    return json.loads(h["dias_semana"]) if h["dias_semana"] else list(range(7))
+
+
+def toca_habito(h, dia: date) -> bool:
+    inicio, fin = fecha(h["fecha"]), fecha(h["fecha_limite"])
+    return (
+        (inicio is None or inicio <= dia)
+        and (fin is None or dia <= fin)
+        and dia.weekday() in dias_habito(h)
+    )
+
+
+def marcar_habito(conn: sqlite3.Connection, habito_id: int, dia: date, hecho: bool = True) -> None:
+    """Un hábito se marca por día (en la tabla de progreso), no de una vez."""
+    h = conn.execute("SELECT * FROM tareas WHERE id = ? AND tipo = 'habito'", (habito_id,)).fetchone()
+    if h is None:
+        raise LookupError("Ese hábito no existe")
+    conn.execute("DELETE FROM progreso WHERE tarea_id = ? AND fecha = ?", (habito_id, iso(dia)))
+    if hecho:
+        conn.execute("INSERT INTO progreso (tarea_id, fecha, cantidad) VALUES (?, ?, 1)", (habito_id, iso(dia)))
+    conn.commit()
+
+
+# ---------------------------------------------------------------- ajustes de un día
+
+def ajustes_dia(conn: sqlite3.Connection, dia: date) -> dict:
+    fila = conn.execute("SELECT empezar_con, max_repasos FROM dias WHERE fecha = ?", (iso(dia),)).fetchone()
+    return dict(fila) if fila else {"empezar_con": None, "max_repasos": None}
+
+
+def guardar_ajustes_dia(conn: sqlite3.Connection, dia: date, **cambios) -> dict:
+    actual = ajustes_dia(conn, dia)
+    actual.update(cambios)
+    conn.execute(
+        "INSERT INTO dias (fecha, empezar_con, max_repasos) VALUES (?, ?, ?) ON CONFLICT (fecha) "
+        "DO UPDATE SET empezar_con = excluded.empezar_con, max_repasos = excluded.max_repasos",
+        (iso(dia), actual["empezar_con"], actual["max_repasos"]),
+    )
+    conn.commit()
+    return actual
 
 
 # ---------------------------------------------------------------- vista de un día
@@ -275,6 +326,12 @@ def items_del_dia(conn: sqlite3.Connection, dia: date, cfg: dict | None = None, 
             "WHERE r.hecho_fecha IS NULL AND r.fecha_prevista = ? ORDER BY t.orden",
             (iso(dia),),
         ).fetchall()
+    limite = ajustes_dia(conn, dia)["max_repasos"]
+    if limite is not None:
+        # Excepción de ese día: como mucho N repasos (contando los ya hechos); primero los más atrasados
+        hechos = [r for r in repasos if r["hecho_fecha"]]
+        pendientes = [r for r in repasos if not r["hecho_fecha"]]
+        repasos = hechos + pendientes[: max(0, limite - len(hechos))]
     for r in repasos:
         retraso = (dia - fecha(r["fecha_prevista"])).days if not r["hecho_fecha"] else 0
         items.append({
@@ -333,6 +390,23 @@ def items_del_dia(conn: sqlite3.Connection, dia: date, cfg: dict | None = None, 
             "cuota": c,
             "unidad": unidad,
             "fecha_ref": obj["fecha_limite"],
+        })
+
+    # Hábitos que tocan ese día de la semana
+    for h in conn.execute("SELECT * FROM tareas WHERE tipo = 'habito' ORDER BY prioridad DESC, id").fetchall():
+        if not toca_habito(h, dia):
+            continue
+        hecho = _sumar_progreso(conn, h["id"], "=", dia) > 0
+        items.append({
+            "clave": f"habito:{h['id']}",
+            "tipo": "habito",
+            "titulo": h["titulo"],
+            "detalle": "Cada día" if len(dias_habito(h)) == 7 else "Hábito",
+            "duracion_min": h["duracion_min"] or 30,
+            "hecho": hecho,
+            "prioridad": h["prioridad"],
+            "categoria": h["categoria"],
+            "fecha_ref": None,
         })
 
     # Tareas sueltas (tras posponer, las atrasadas ya tienen fecha de hoy)
@@ -430,7 +504,7 @@ def historial_semana(conn: sqlite3.Connection, dia: date) -> dict:
     lunes = lunes_de(dia)
     domingo = lunes + timedelta(days=6)
     dias = []
-    totales = {"temas": 0, "repasos": 0, "tareas": 0, "objetivos": {}}
+    totales = {"temas": 0, "repasos": 0, "tareas": 0, "objetivos": {}, "habitos": {}}
     destacados = []
     for i in range(7):
         d = lunes + timedelta(days=i)
@@ -444,17 +518,22 @@ def historial_semana(conn: sqlite3.Connection, dia: date) -> dict:
             "SELECT id, titulo, categoria, importante FROM tareas WHERE tipo = 'tarea' AND hecha_fecha = ?", (k,))]
         progreso = [dict(f) for f in conn.execute(
             "SELECT t.id, t.titulo, t.unidad, SUM(p.cantidad) AS cantidad FROM progreso p "
-            "JOIN tareas t ON t.id = p.tarea_id WHERE p.fecha = ? GROUP BY t.id", (k,))]
+            "JOIN tareas t ON t.id = p.tarea_id WHERE p.fecha = ? AND t.tipo = 'objetivo' GROUP BY t.id", (k,))]
+        habitos = [dict(f) for f in conn.execute(
+            "SELECT t.id, t.titulo FROM progreso p JOIN tareas t ON t.id = p.tarea_id "
+            "WHERE p.fecha = ? AND t.tipo = 'habito' ORDER BY t.id", (k,))]
         completados = [dict(f) for f in conn.execute(
             "SELECT id, titulo FROM tareas WHERE tipo = 'objetivo' AND hecha_fecha = ?", (k,))]
         eventos = eventos_del_dia(conn, d)
         dias.append({
             "fecha": k, "temas": temas, "repasos": repasos, "tareas": tareas,
-            "progreso": progreso, "objetivos_completados": completados, "eventos": eventos,
+            "progreso": progreso, "habitos": habitos, "objetivos_completados": completados, "eventos": eventos,
         })
         totales["temas"] += len(temas)
         totales["repasos"] += len(repasos)
         totales["tareas"] += len(tareas)
+        for hb in habitos:
+            totales["habitos"].setdefault(hb["id"], {"titulo": hb["titulo"], "dias": 0})["dias"] += 1
         for p in progreso:
             o = totales["objetivos"].setdefault(p["id"], {"titulo": p["titulo"], "unidad": p["unidad"], "cantidad": 0})
             o["cantidad"] += p["cantidad"]
@@ -467,4 +546,10 @@ def historial_semana(conn: sqlite3.Connection, dia: date) -> dict:
         for o in completados:
             destacados.append({"fecha": k, "tipo": "objetivo", "titulo": f"Objetivo cumplido: {o['titulo']}"})
     totales["objetivos"] = list(totales["objetivos"].values())
+    # Hábitos activos aunque no se hayan hecho ningún día (para ver "0 de 7")
+    for h in conn.execute("SELECT * FROM tareas WHERE tipo = 'habito'").fetchall():
+        posibles = sum(1 for i in range(7) if toca_habito(h, lunes + timedelta(days=i)))
+        if posibles:
+            totales["habitos"].setdefault(h["id"], {"titulo": h["titulo"], "dias": 0})["de"] = posibles
+    totales["habitos"] = [v for v in totales["habitos"].values() if "de" in v]
     return {"desde": iso(lunes), "hasta": iso(domingo), "dias": dias, "totales": totales, "destacados": destacados}

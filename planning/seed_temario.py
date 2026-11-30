@@ -1,4 +1,4 @@
-"""Carga inicial del temario de las oposiciones y de los repasos ya hechos.
+"""Carga inicial: temario de las oposiciones, repasos ya hechos y hábitos diarios.
 
 Uso (una sola vez, con la base de datos vacía):
     python -m planning.seed_temario
@@ -141,6 +141,24 @@ def cargar(conn) -> None:
             conn.execute(
                 "INSERT INTO repasos (tema_id, n, fecha_prevista) VALUES (?, ?, ?)",
                 (tema_id, siguiente, (ultimo_hecho + timedelta(days=intervalo_repaso(siguiente))).isoformat()),
+            )
+    conn.commit()
+    cargar_habitos(conn)
+
+
+HABITOS = [
+    # título, categoría, minutos (todos los días)
+    ("Ejercicio de física", "fisica", 60),
+]
+
+
+def cargar_habitos(conn) -> None:
+    for titulo, categoria, minutos in HABITOS:
+        existe = conn.execute("SELECT 1 FROM tareas WHERE tipo = 'habito' AND titulo = ?", (titulo,)).fetchone()
+        if not existe:
+            conn.execute(
+                "INSERT INTO tareas (tipo, titulo, categoria, duracion_min, dias_semana) VALUES ('habito', ?, ?, ?, ?)",
+                (titulo, categoria, minutos, "[0, 1, 2, 3, 4, 5, 6]"),
             )
     conn.commit()
 

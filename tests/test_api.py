@@ -77,3 +77,14 @@ def test_temario_calendario_semana_config(cliente):
     cfg = cliente.put("/api/config", json={"min_repaso": 30}).json()
     assert cfg["min_repaso"] == 30
     assert "_ultimo_manana" not in cfg
+
+
+def test_habito_y_limite_por_api(cliente):
+    r = cliente.post("/api/tareas", json={"tipo": "habito", "titulo": "Leer", "dias_semana": [0, 2, 4]})
+    assert r.status_code == 201 and r.json()["dias_semana"] == [0, 2, 4] and r.json()["duracion_min"] == 60
+    assert cliente.post("/api/tareas", json={"tipo": "habito", "titulo": "X", "dias_semana": [7]}).status_code == 422
+    assert cliente.put("/api/dias/2026-11-30/limite-repasos", json={"max_repasos": 1}).status_code == 200
+    hoy = cliente.get("/api/hoy").json()
+    assert hoy["max_repasos"] == 1
+    assert len([i for i in hoy["items"] if i["tipo"] == "repaso"]) == 1
+    assert {i["titulo"] for i in hoy["items"] if i["tipo"] == "habito"} == {"Ejercicio de física", "Leer"}

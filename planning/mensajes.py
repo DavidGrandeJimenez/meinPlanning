@@ -53,6 +53,9 @@ def mensaje_manana(conn, dia: date, web_url: str = "") -> str:
         cabecera = f"• Repasos: {len(repasos)}" + (f" ({atrasados} atrasados)" if atrasados else "")
         bloque.append(cabecera)
         bloque += _lista([f"   – {escape(r['titulo'])} · {escape(r['detalle'].split(' · ', 1)[0])}" for r in repasos])
+    aplazados = temario["repasos_hoy"] - len(repasos)
+    if aplazados > 0:
+        bloque.append(f"   <i>Hoy con límite: {aplazados} repasos más esperan a otro día</i>")
     if not temas and not repasos:
         bloque.append("• Hoy no toca tema nuevo ni repasos")
     bloque.append(
@@ -60,6 +63,11 @@ def mensaje_manana(conn, dia: date, web_url: str = "") -> str:
         f"{temario['dias_restantes']} días hasta el {fecha_corta(logica.fecha(temario['fecha_objetivo']))}"
     )
     partes += bloque
+
+    habitos = [i for i in items if i["tipo"] == "habito"]
+    if habitos:
+        partes += ["", "🔁 <b>Cada día</b>"]
+        partes += [f"• {escape(h['titulo'])} ({h['duracion_min']} min)" for h in habitos]
 
     objetivos = [i for i in items if i["tipo"] == "objetivo"]
     if objetivos:
@@ -94,6 +102,8 @@ def mensaje_semana(conn, dia: date) -> str:
         f"🔁 Repasos hechos: <b>{t['repasos']}</b>",
         f"✅ Tareas hechas: <b>{t['tareas']}</b>",
     ]
+    for hb in t["habitos"]:
+        partes.append(f"🔁 {escape(hb['titulo'])}: <b>{hb['dias']}</b> de {hb['de']} días")
     for o in t["objetivos"]:
         partes.append(f"🎯 {escape(o['titulo'])}: <b>{o['cantidad']}</b> {escape(o['unidad'] or '')}")
     temas = [tema["titulo"] for d in h["dias"] for tema in d["temas"]]

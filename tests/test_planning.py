@@ -220,3 +220,51 @@ def test_calendario(cargada):
     assert cal["2026-11-30"]["temas"] == [{"titulo": "ARQUITECTURA JEE", "hecho": False}]
     assert cal["2026-12-01"]["temas"] == []
     assert cal["2026-12-03"]["repasos"][0]["titulo"] == "CONSTITUCION"
+
+
+# ---------------------------------------------------------------- excepciones, hábitos y ocio
+
+def test_limite_de_repasos_del_dia(cargada):
+    cfg = leer_config(cargada)
+    logica.guardar_ajustes_dia(cargada, HOY, max_repasos=1)
+    repasos = [i for i in logica.items_del_dia(cargada, HOY, cfg, HOY) if i["tipo"] == "repaso"]
+    assert [r["titulo"] for r in repasos] == ["LINUX"]  # el más atrasado
+    logica.marcar_item(cargada, repasos[0]["clave"], HOY)
+    repasos = [i for i in logica.items_del_dia(cargada, HOY, cfg, HOY) if i["tipo"] == "repaso"]
+    assert [(r["titulo"], r["hecho"]) for r in repasos] == [("LINUX", True)]
+    assert "14 repasos más esperan" in mensajes.mensaje_manana(cargada, HOY)
+    # Al día siguiente no hay límite
+    manana = HOY + timedelta(days=1)
+    assert len([i for i in logica.items_del_dia(cargada, manana, cfg, manana) if i["tipo"] == "repaso"]) == 14
+
+
+def test_habito_fisica_diario(cargada):
+    cfg = leer_config(cargada)
+    fisica = [i for i in logica.items_del_dia(cargada, HOY, cfg, HOY) if i["tipo"] == "habito"]
+    assert [(f["titulo"], f["duracion_min"], f["hecho"]) for f in fisica] == [("Ejercicio de física", 60, False)]
+    logica.marcar_item(cargada, fisica[0]["clave"], HOY)
+    assert [i["hecho"] for i in logica.items_del_dia(cargada, HOY, cfg, HOY) if i["tipo"] == "habito"] == [True]
+    manana = HOY + timedelta(days=1)
+    assert not any(i["hecho"] for i in logica.items_del_dia(cargada, manana, cfg, manana) if i["tipo"] == "habito")
+    semana = logica.historial_semana(cargada, HOY)["totales"]["habitos"]
+    assert semana == [{"titulo": "Ejercicio de física", "dias": 1, "de": 7}]
+    assert "Ejercicio de física: <b>1</b> de 7 días" in mensajes.mensaje_semana(cargada, HOY)
+
+
+def test_rutina_garantiza_ocio_minimo_y_mete_fisica(cargada):
+    cfg = leer_config(cargada)
+    logica.guardar_ajustes_dia(cargada, HOY, max_repasos=1)
+    items = logica.items_del_dia(cargada, HOY, cfg, HOY)
+    r = generar_rutina(items, [], cfg, HOY)
+    ocio = sum(s["fin_min"] - s["ini_min"] for s in r["segmentos"] if s["tipo"] == "ocio")
+    assert ocio >= 120
+    tipos = [s["tipo"] for s in r["segmentos"] if "clave" in s]
+    assert tipos == ["tema", "repaso", "habito"]
+    assert not r["sin_hueco"]
+
+
+def test_ocio_minimo_cuando_ya_es_tarde(conn):
+    cfg = leer_config(conn)
+    r = generar_rutina([], [], cfg, HOY, desde_min=23 * 60)
+    ocio = sum(s["fin_min"] - s["ini_min"] for s in r["segmentos"] if s["tipo"] == "ocio")
+    assert ocio <= 120 + 90  # no inventa horas que no hay

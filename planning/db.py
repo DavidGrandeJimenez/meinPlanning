@@ -31,11 +31,12 @@ CREATE TABLE IF NOT EXISTS repasos (
 );
 
 -- tipo = 'tarea'    : algo puntual para un día (se pospone sola si no se hace)
---        'objetivo' : cantidad total con fecha límite (ejercicios de física, horas de un trabajo)
+--        'objetivo' : cantidad total con fecha límite (horas de un trabajo de la uni)
+--        'habito'   : se repite los días de la semana indicados (ejercicio diario de física)
 --        'evento'   : algo con fecha y hora (quedadas, citas, planes de Alicia)
 CREATE TABLE IF NOT EXISTS tareas (
     id               INTEGER PRIMARY KEY,
-    tipo             TEXT    NOT NULL CHECK (tipo IN ('tarea', 'objetivo', 'evento')),
+    tipo             TEXT    NOT NULL CHECK (tipo IN ('tarea', 'objetivo', 'habito', 'evento')),
     titulo           TEXT    NOT NULL,
     categoria        TEXT    NOT NULL DEFAULT 'personal',
     fecha            TEXT,
@@ -46,6 +47,7 @@ CREATE TABLE IF NOT EXISTS tareas (
     total            INTEGER,
     unidad           TEXT,
     min_por_unidad   INTEGER,
+    dias_semana      TEXT,     -- hábitos: lista JSON de días, 0 = lunes ... 6 = domingo
     prioridad        INTEGER NOT NULL DEFAULT 2 CHECK (prioridad BETWEEN 1 AND 3),
     importante       INTEGER NOT NULL DEFAULT 0,
     ocupa            INTEGER NOT NULL DEFAULT 1,
@@ -63,10 +65,11 @@ CREATE TABLE IF NOT EXISTS progreso (
     cantidad  INTEGER NOT NULL
 );
 
--- Elección del día: con qué quiere empezar.
+-- Ajustes de un día concreto: con qué empezar y, como excepción, cuántos repasos como máximo.
 CREATE TABLE IF NOT EXISTS dias (
     fecha        TEXT PRIMARY KEY,
-    empezar_con  TEXT
+    empezar_con  TEXT,
+    max_repasos  INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS config (
@@ -95,6 +98,7 @@ CONFIG_POR_DEFECTO = {
     "min_tema_nuevo": 120,
     "min_repaso": 60,
     "min_pausa": 10,
+    "min_ocio": 120,   # mínimo de ocio/hobby al día; si los bloques fijos no llegan, la rutina reserva más
     "hora_mensaje_manana": "09:00",
     "hora_resumen_semanal": "21:00",   # los domingos
     "min_aviso_evento": 60,

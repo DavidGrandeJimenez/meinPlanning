@@ -6,11 +6,12 @@ toda petición debe traer la cabecera X-Api-Key con ese valor (la añade la func
 Arranque:  uvicorn api.main:app --host 127.0.0.1 --port 8000
 """
 import hmac
+import json
 import math
 import os
 import sqlite3
 from contextlib import asynccontextmanager
-from datetime import date, timedelta
+from datetime import date
 from typing import Literal
 
 from dotenv import load_dotenv
@@ -66,7 +67,7 @@ Protegido = [Depends(comprobar_clave)]
 # ---------------------------------------------------------------- modelos
 
 class TareaEntrada(BaseModel):
-    tipo: Literal["tarea", "objetivo", "evento"]
+    tipo: Literal["tarea", "objetivo", "habito", "evento"]
     titulo: str = Field(min_length=1, max_length=200)
     categoria: str = Field(default="personal", max_length=40)
     fecha: date | None = None
@@ -77,6 +78,7 @@ class TareaEntrada(BaseModel):
     total: int | None = Field(default=None, ge=1)
     unidad: str | None = Field(default=None, max_length=40)
     min_por_unidad: int | None = Field(default=None, ge=1, le=1440)
+    dias_semana: list[int] | None = None  # hábitos: 0 = lunes ... 6 = domingo; vacío = todos
     prioridad: int = Field(default=2, ge=1, le=3)
     importante: bool = False
     ocupa: bool = True
@@ -88,6 +90,14 @@ class TareaEntrada(BaseModel):
             if not self.total or not self.fecha_limite:
                 raise ValueError("Un objetivo necesita cantidad total y fecha límite")
             self.fecha = self.fecha or logica.hoy()
+        if self.tipo == "habito":
+            dias = sorted(set(self.dias_semana or range(7)))
+            if any(d < 0 or d > 6 for d in dias):
+                raise ValueError("Los días de la semana van de 0 (lunes) a 6 (domingo)")
+            self.dias_semana = dias
+            self.duracion_min = self.duracion_min or 60
+        else:
+            self.dias_semana = None
         if self.tipo == "evento":
             if not self.fecha:
                 raise ValueError("Un evento necesita fecha")
@@ -116,6 +126,10 @@ class Empezar(BaseModel):
     clave: str | None = None
 
 
+class LimiteRepasos(BaseModel):
+    max_repasos: int | None = Field(default=None, ge=0)  # None = sin límite
+
+
 class TemaEntrada(BaseModel):
     bloque: int = Field(ge=1, le=4)
     numero: int = Field(ge=1)
@@ -142,6 +156,7 @@ def _tarea(conn, tarea_id: int) -> dict:
     if fila is None:
         raise LookupError("Esa tarea no existe")
     t = dict(fila)
+    t["dias_semana"] = json.loads(t["dias_semana"]) if t["dias_semana"] else None
     if t["tipo"] == "objetivo":
         t["cuota_hoy"] = logica.cuota_objetivo(conn, fila, logica.hoy(), logica.hoy())
     return t
@@ -149,6 +164,8 @@ def _tarea(conn, tarea_id: int) -> dict:
 
 def _valores(entrada: TareaEntrada) -> list:
     datos = entrada.model_dump()
+    if datos["dias_semana"] is not None:
+        datos["dias_semana"] = json.dumps(datos["dias_semana"])
     return [d.isoformat() if isinstance(d, date) else d for d in (datos[c] for c in CAMPOS_TAREA)]
 
 
@@ -167,8 +184,8 @@ def ver_dia(fecha: date | None = None, conn: sqlite3.Connection = Depends(bd)):
     cfg = leer_config(conn)
     items = logica.items_del_dia(conn, dia, cfg, hoy)
     eventos = logica.eventos_del_dia(conn, dia)
-    fila = conn.execute("SELECT empezar_con FROM dias WHERE fecha = ?", (dia.isoformat(),)).fetchone()
-    empezar_con = fila["empezar_con"] if fila else None
+    ajustes = logica.ajustes_dia(conn, dia)
+    empezar_con = ajustes["empezar_con"]
     rutina = generar_rutina(items, eventos, cfg, dia, _desde_ahora(dia), empezar_con)
     return {
         "fecha": dia.isoformat(),
@@ -176,6 +193,7 @@ def ver_dia(fecha: date | None = None, conn: sqlite3.Connection = Depends(bd)):
         "items": items,
         "eventos": eventos,
         "empezar_con": empezar_con,
+        "max_repasos": ajustes["max_repasos"],
         "rutina": rutina,
         "temario": logica.resumen_temario(conn, hoy, cfg),
     }
@@ -183,13 +201,13 @@ def ver_dia(fecha: date | None = None, conn: sqlite3.Connection = Depends(bd)):
 
 @app.put("/api/dias/{fecha}/empezar", dependencies=Protegido)
 def elegir_inicio(fecha: date, datos: Empezar, conn: sqlite3.Connection = Depends(bd)):
-    conn.execute(
-        "INSERT INTO dias (fecha, empezar_con) VALUES (?, ?) "
-        "ON CONFLICT (fecha) DO UPDATE SET empezar_con = excluded.empezar_con",
-        (fecha.isoformat(), datos.clave),
-    )
-    conn.commit()
-    return {"fecha": fecha.isoformat(), "empezar_con": datos.clave}
+    return logica.guardar_ajustes_dia(conn, fecha, empezar_con=datos.clave)
+
+
+@app.put("/api/dias/{fecha}/limite-repasos", dependencies=Protegido)
+def limitar_repasos(fecha: date, datos: LimiteRepasos, conn: sqlite3.Connection = Depends(bd)):
+    """Excepción de un día: como mucho N repasos (los más atrasados). Los demás siguen pendientes."""
+    return logica.guardar_ajustes_dia(conn, fecha, max_repasos=datos.max_repasos)
 
 
 @app.post("/api/marcar", dependencies=Protegido)
@@ -206,7 +224,7 @@ def progreso(obj_id: int, datos: Progreso, conn: sqlite3.Connection = Depends(bd
 
 @app.get("/api/tareas", dependencies=Protegido)
 def listar_tareas(
-    tipo: Literal["tarea", "objetivo", "evento"] | None = None,
+    tipo: Literal["tarea", "objetivo", "habito", "evento"] | None = None,
     estado: Literal["pendientes", "hechas", "todas"] = "pendientes",
     conn: sqlite3.Connection = Depends(bd),
 ):

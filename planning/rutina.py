@@ -5,14 +5,16 @@ Es un reparto determinista (sin IA):
   2. Tareas y objetivos urgentes (prioridad alta o a 3 días o menos de la entrega).
   3. Tema nuevo (lo que más concentración pide, antes de cansarte).
   4. Repasos, primero los más atrasados.
-  5. Objetivos y tareas restantes.
+  5. Hábitos (ejercicio diario de física), objetivos y tareas restantes.
+Antes de repartir nada se garantiza el ocio mínimo: si los bloques fijos de ocio no llegan
+a `min_ocio`, se reserva lo que falta en el último hueco libre del día.
 Cada actividad va al primer hueco libre; si no cabe entera, sigue en el siguiente.
 """
 from datetime import date
 
 MIN_TROZO = 25  # no se rellenan huecos más cortos que esto (salvo que sea lo que falta)
 
-ORDEN_TIPO = {"tema": 0, "repaso": 1, "objetivo": 2, "tarea": 3}
+ORDEN_TIPO = {"tema": 0, "repaso": 1, "habito": 2, "objetivo": 3, "tarea": 4}
 
 
 def a_min(hhmm: str) -> int:
@@ -103,8 +105,24 @@ def generar_rutina(
     for s in fijos:
         libres = _restar(libres, s["ini_min"], s["fin_min"])
 
-    pausa = cfg.get("min_pausa", 10)
     segmentos: list[dict] = []
+
+    # Ocio mínimo: lo que falte se reserva al final del día, en los últimos huecos libres
+    falta_ocio = cfg.get("min_ocio", 0) - sum(
+        s["fin_min"] - max(s["ini_min"], desde_min) for s in fijos if s["tipo"] == "ocio" and s["fin_min"] > desde_min
+    )
+    for idx in range(len(libres) - 1, -1, -1):
+        if falta_ocio <= 0:
+            break
+        a, z = libres[idx]
+        tomar = min(falta_ocio, z - a)
+        if tomar <= 0:
+            continue
+        segmentos.append(_segmento(z - tomar, z, "ocio", "Ocio"))
+        libres[idx] = (a, z - tomar)
+        falta_ocio -= tomar
+
+    pausa = cfg.get("min_pausa", 10)
     sin_hueco: list[dict] = []
     pendientes = sorted(
         (i for i in items if not i["hecho"] and i["duracion_min"] > 0),
