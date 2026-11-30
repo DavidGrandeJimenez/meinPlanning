@@ -88,3 +88,17 @@ def test_habito_y_limite_por_api(cliente):
     assert hoy["max_repasos"] == 1
     assert len([i for i in hoy["items"] if i["tipo"] == "repaso"]) == 1
     assert {i["titulo"] for i in hoy["items"] if i["tipo"] == "habito"} == {"Ejercicio de física", "Leer"}
+
+
+def test_sin_api_key_no_responde(cliente, monkeypatch):
+    import api.main as m
+    monkeypatch.setattr(m, "API_KEY", "")
+    monkeypatch.setattr(m, "SIN_CLAVE", False)
+    assert cliente.get("/api/hoy").status_code == 503
+    monkeypatch.setattr(m, "SIN_CLAVE", True)
+    assert cliente.get("/api/hoy", headers={"X-Api-Key": ""}).status_code == 200
+
+
+def test_documentacion_oculta_en_produccion(cliente):
+    assert cliente.get("/api/docs").status_code == 404
+    assert cliente.get("/api/openapi.json").status_code == 404

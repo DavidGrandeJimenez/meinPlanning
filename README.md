@@ -5,8 +5,8 @@ Planificador personal: oposiciones (temario y repasos espaciados), objetivos con
 y una rutina diaria de 24 h generada a partir de todo eso.
 
 ```
-Móvil / PC ──► Cloudflare Pages (web, PWA) ──► Cloudflare Tunnel ──► Raspberry Pi
-                                                                     ├─ API (FastAPI) ──┐
+Móvil / PC ──► mein-planning.pages.dev ──► Tailscale Funnel ──► Raspberry Pi
+               (web + Access por email)                          ├─ API (FastAPI) ──┐
                                                                      └─ Bot Telegram ───┴─► SQLite
 ```
 
@@ -40,7 +40,8 @@ python -m venv venv
 venv/Scripts/python -m pip install -r requirements-dev.txt
 venv/Scripts/python -m pytest
 venv/Scripts/python -m planning.seed_temario          # crea data/planning.db con el temario
-venv/Scripts/python -m uvicorn api.main:app --reload  # documentación en http://127.0.0.1:8000/api/docs
+# En desarrollo la API funciona sin clave y con documentación en http://127.0.0.1:8000/api/docs
+PLANNING_SIN_CLAVE=1 venv/Scripts/python -m uvicorn api.main:app --reload
 
 cd web
 npm install
@@ -87,9 +88,11 @@ curl -s -X PUT http://127.0.0.1:8000/api/dias/$(date +%F)/limite-repasos   -H "X
 ssh -t daviduser@<ip-pi> ~/projects/mein-planning/deploy/deploy.sh
 ```
 
-## Cloudflare (una sola vez)
+## Publicar la web (una sola vez)
 
-Guía paso a paso (dominio, túnel, Access, Pages y secretos): [docs/cloudflare.md](docs/cloudflare.md).
+Guía paso a paso (Tailscale Funnel, Cloudflare Pages, Access y secretos): [docs/despliegue.md](docs/despliegue.md).
+
+Pruebas de la función de Pages que reenvía a la Pi: `cd web && npm test`.
 
 ## Avisos que llegan por Telegram
 

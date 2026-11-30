@@ -1,7 +1,8 @@
 """API de Mein Planning. Corre en la Raspberry Pi y es la única que escribe en el SQLite.
 
-La web (Cloudflare Pages) le llega a través de Cloudflare Tunnel. Si API_KEY está definida,
-toda petición debe traer la cabecera X-Api-Key con ese valor (la añade la función proxy de Pages).
+La web (Cloudflare Pages) le llega por Tailscale Funnel, que la publica en internet. Por eso toda
+petición debe traer la cabecera X-Api-Key con el valor de API_KEY (la añade la función de Pages).
+Sin API_KEY no responde, salvo en desarrollo con PLANNING_SIN_CLAVE=1.
 
 Arranque:  uvicorn api.main:app --host 127.0.0.1 --port 8000
 """
@@ -26,6 +27,7 @@ from planning.rutina import generar_rutina
 load_dotenv()
 
 API_KEY = os.getenv("API_KEY", "")
+SIN_CLAVE = os.getenv("PLANNING_SIN_CLAVE") == "1"  # solo para desarrollo en el PC
 HORA = r"^([01]\d|2[0-3]):[0-5]\d$"
 
 
@@ -35,11 +37,22 @@ async def ciclo_vida(_app):
     yield
 
 
-app = FastAPI(title="Mein Planning", lifespan=ciclo_vida, docs_url="/api/docs", openapi_url="/api/openapi.json")
+# La documentación interactiva solo en desarrollo: en la Pi la API está publicada en internet
+app = FastAPI(
+    title="Mein Planning",
+    lifespan=ciclo_vida,
+    docs_url="/api/docs" if SIN_CLAVE else None,
+    openapi_url="/api/openapi.json" if SIN_CLAVE else None,
+    redoc_url=None,
+)
 
 
 def comprobar_clave(x_api_key: str = Header(default="")):
-    if API_KEY and not hmac.compare_digest(x_api_key, API_KEY):
+    if not API_KEY:
+        if SIN_CLAVE:
+            return
+        raise HTTPException(503, "Falta API_KEY en el .env de la Raspberry Pi")
+    if not hmac.compare_digest(x_api_key.encode(), API_KEY.encode()):
         raise HTTPException(401, "Clave de API incorrecta")
 
 

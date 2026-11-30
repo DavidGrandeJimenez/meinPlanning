@@ -10,7 +10,7 @@ OnFailure=mein-planning-fallo@mein-planning-api.service
 User=daviduser
 WorkingDirectory=/home/daviduser/projects/mein-planning
 EnvironmentFile=/home/daviduser/projects/mein-planning/.env
-# Solo escucha en local: desde fuera se llega por Cloudflare Tunnel
+# Solo escucha en local: desde fuera se llega por Tailscale Funnel (docs/despliegue.md)
 ExecStart=/home/daviduser/projects/mein-planning/venv/bin/python -m uvicorn api.main:app --host 127.0.0.1 --port 8000
 ExecStopPost=/home/daviduser/projects/mein-planning/deploy/notificar.sh caida mein-planning-api
 Restart=always
