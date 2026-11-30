@@ -3,7 +3,7 @@
 // - GET /api/...: red primero; sin conexión con la Pi, la última respuesta guardada,
 //   marcada con la cabecera X-Desde-Cache para que la web avise.
 // - Cambios (POST, PUT, DELETE): siempre a la red; sin conexión fallan y la web lo dice.
-const CACHE = 'mein-planning-v1'
+const CACHE = 'mein-planning-v2'
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/manifest.webmanifest', '/iconos/icono.svg'])))
@@ -33,16 +33,19 @@ async function redYCopia(peticion, clave = peticion) {
 
 async function apiConCopia(peticion) {
   const cache = await caches.open(CACHE)
+  let fallo = null
   try {
     const respuesta = await fetch(peticion)
     if (respuesta.ok) cache.put(peticion, respuesta.clone())
     // 502 = la función de Pages no llega a la Pi: mejor la copia que un error
     if (respuesta.status !== 502) return respuesta
+    fallo = respuesta
   } catch {
     // sin red: se intenta la copia
   }
   const copia = await cache.match(peticion)
-  if (!copia) return Response.json({ detail: 'Sin conexión con la Raspberry Pi y sin copia guardada de esta pantalla.' }, { status: 503 })
+  // Sin copia, el error de la función (dice qué falla) es más útil que uno genérico
+  if (!copia) return fallo || Response.json({ detail: 'Sin conexión a internet y sin copia guardada de esta pantalla.' }, { status: 503 })
   const cabeceras = new Headers(copia.headers)
   cabeceras.set('X-Desde-Cache', '1')
   return new Response(copia.body, { status: copia.status, headers: cabeceras })
