@@ -1,4 +1,4 @@
-"""Reglas del planificador: repasos espaciados, ritmo del temario, tareas pospuestas y objetivos.
+"""Reglas del planificador: repasos espaciados, siguiente tema del temario, tareas pospuestas y objetivos.
 
 Todas las fechas son de Europe/Madrid y se guardan como texto ISO (AAAA-MM-DD).
 """
@@ -89,31 +89,11 @@ def marcar_repaso(conn: sqlite3.Connection, repaso_id: int, dia: date, hecho: bo
 
 # ---------------------------------------------------------------- temario
 
-def plan_temario(conn: sqlite3.Connection, dia: date, cfg: dict) -> list[tuple[sqlite3.Row, date]]:
-    """Reparte los temas sin estudiar entre hoy y la fecha objetivo, en orden.
-
-    Los estudiados hoy cuentan dentro del reparto, para que hacer uno no adelante
-    otro al mismo día. Si te retrasas, el reparto se recalcula solo al día siguiente.
-    """
-    objetivo = fecha(cfg["fecha_objetivo_temario"])
-    hechos_hoy = conn.execute(
-        "SELECT * FROM temas WHERE estudiado_fecha = ? ORDER BY orden, id", (iso(dia),)
-    ).fetchall()
-    pendientes = conn.execute(
-        "SELECT * FROM temas WHERE estudiado_fecha IS NULL ORDER BY orden, id"
-    ).fetchall()
-    secuencia = list(hechos_hoy) + list(pendientes)
-    n = len(secuencia)
-    dias = (objetivo - dia).days + 1
-    plan = []
-    for i, tema in enumerate(secuencia):
-        if dias <= 0:
-            # Pasada la fecha objetivo: uno al día hasta terminar
-            objetivo_tema = dia + timedelta(days=max(0, i - len(hechos_hoy)))
-        else:
-            objetivo_tema = dia + timedelta(days=(i * dias) // n)
-        plan.append((tema, objetivo_tema))
-    return plan
+def siguiente_tema(conn: sqlite3.Connection) -> sqlite3.Row | None:
+    """El primer tema sin estudiar, en el orden del temario."""
+    return conn.execute(
+        "SELECT * FROM temas WHERE estudiado_fecha IS NULL ORDER BY orden, id LIMIT 1"
+    ).fetchone()
 
 
 def resumen_temario(conn: sqlite3.Connection, dia: date, cfg: dict) -> dict:
@@ -149,7 +129,7 @@ def resumen_temario(conn: sqlite3.Connection, dia: date, cfg: dict) -> dict:
 
 
 def temario_completo(conn: sqlite3.Connection, dia: date, cfg: dict) -> list[dict]:
-    planificado = {t["id"]: f for t, f in plan_temario(conn, dia, cfg)}
+    siguiente = siguiente_tema(conn)
     temas = []
     for t in conn.execute("SELECT * FROM temas ORDER BY orden, id"):
         repasos = [
@@ -162,7 +142,7 @@ def temario_completo(conn: sqlite3.Connection, dia: date, cfg: dict) -> list[dic
             "repasos": repasos,
             "repasos_hechos": sum(1 for r in repasos if r["hecho_fecha"]),
             "proximo_repaso": pendiente,
-            "fecha_planificada": iso(planificado[t["id"]]) if t["id"] in planificado else None,
+            "es_siguiente": siguiente is not None and t["id"] == siguiente["id"],
         })
     return temas
 
@@ -309,20 +289,25 @@ def items_del_dia(conn: sqlite3.Connection, dia: date, cfg: dict | None = None, 
             "fecha_ref": r["fecha_prevista"],
         })
 
-    # Temas nuevos según el reparto
-    for tema, objetivo_tema in plan_temario(conn, hoy_, cfg):
-        estudiado_hoy = tema["estudiado_fecha"] == iso(dia)
-        toca = objetivo_tema <= dia if es_hoy else objetivo_tema == dia
-        if (es_hoy and (estudiado_hoy or (toca and not tema["estudiado_fecha"]))) or (not es_hoy and toca):
+    # Tema nuevo: hoy, el siguiente sin estudiar (o los que ya hayas estudiado hoy).
+    # No se planifica a días futuros: el siguiente sale cada día hasta que lo marques.
+    if es_hoy:
+        temas = conn.execute(
+            "SELECT * FROM temas WHERE estudiado_fecha = ? ORDER BY orden, id", (iso(dia),)
+        ).fetchall()
+        if not temas:
+            siguiente = siguiente_tema(conn)
+            temas = [siguiente] if siguiente else []
+        for tema in temas:
             items.append({
                 "clave": f"tema:{tema['id']}",
                 "tipo": "tema",
                 "titulo": tema["titulo"],
                 "detalle": f"Estudiar · B{tema['bloque']} T{tema['numero']}",
                 "duracion_min": cfg["min_tema_nuevo"],
-                "hecho": estudiado_hoy,
+                "hecho": bool(tema["estudiado_fecha"]),
                 "prioridad": 2,
-                "fecha_ref": iso(objetivo_tema),
+                "fecha_ref": None,
             })
 
     # Objetivos con cuota
@@ -391,10 +376,7 @@ def calendario(conn: sqlite3.Connection, desde: date, hasta: date, cfg: dict | N
     """Resumen por día de un rango: eventos, entregas, temas y repasos previstos o hechos."""
     cfg = cfg or leer_config(conn)
     hoy_ = hoy_ or hoy()
-    plan: dict[str, list[str]] = {}
-    for tema, f in plan_temario(conn, hoy_, cfg):
-        if not tema["estudiado_fecha"]:
-            plan.setdefault(iso(f), []).append(tema["titulo"])
+    siguiente = siguiente_tema(conn)
     dias = {}
     d = desde
     while d <= hasta:
@@ -410,8 +392,8 @@ def calendario(conn: sqlite3.Connection, desde: date, hasta: date, cfg: dict | N
             {"titulo": f["titulo"], "hecho": True}
             for f in conn.execute("SELECT titulo FROM temas WHERE estudiado_fecha = ?", (k,))
         ]
-        if d >= hoy_:
-            info["temas"] += [{"titulo": t, "hecho": False} for t in plan.get(k, [])]
+        if d == hoy_ and not info["temas"] and siguiente:
+            info["temas"].append({"titulo": siguiente["titulo"], "hecho": False})
         # Pasado: solo lo hecho. Hoy: también lo atrasado. Futuro: lo previsto para ese día.
         if d < hoy_:
             pendientes = "0"

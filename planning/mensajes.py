@@ -47,7 +47,7 @@ def mensaje_manana(conn, dia: date, web_url: str = "") -> str:
     repasos = [i for i in items if i["tipo"] == "repaso"]
     bloque = ["", "📚 <b>Oposiciones</b>"]
     for t in temas:
-        bloque.append(f"• Estudiar: <b>{escape(t['titulo'])}</b> ({t['detalle'].split('· ')[-1]})")
+        bloque.append(f"• Siguiente tema: <b>{escape(t['titulo'])}</b> ({t['detalle'].split('· ')[-1]})")
     if repasos:
         atrasados = sum(1 for r in repasos if "retraso" in r["detalle"])
         cabecera = f"• Repasos: {len(repasos)}" + (f" ({atrasados} atrasados)" if atrasados else "")

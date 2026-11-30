@@ -83,21 +83,19 @@ CONFIG_POR_DEFECTO = {
     "fecha_objetivo_temario": "2027-01-15",
     # Hora de levantarse y de acostarse: fuera de esta franja es "Dormir"
     "jornada": {
-        "laborable": {"inicio": "08:00", "fin": "23:30"},
-        "finde": {"inicio": "09:30", "fin": "00:00"},
+        "laborable": {"inicio": "09:00", "fin": "00:00"},
+        "finde": {"inicio": "09:00", "fin": "00:00"},
     },
     # dias: 0 = lunes ... 6 = domingo
     "bloques_fijos": [
-        {"nombre": "Desayuno", "tipo": "comida", "inicio": "08:00", "fin": "08:30", "dias": [0, 1, 2, 3, 4]},
-        {"nombre": "Desayuno", "tipo": "comida", "inicio": "09:30", "fin": "10:00", "dias": [5, 6]},
-        {"nombre": "Comida", "tipo": "comida", "inicio": "14:00", "fin": "15:00", "dias": [0, 1, 2, 3, 4, 5, 6]},
-        {"nombre": "Cena", "tipo": "comida", "inicio": "21:00", "fin": "21:45", "dias": [0, 1, 2, 3, 4, 5, 6]},
-        {"nombre": "Ocio", "tipo": "ocio", "inicio": "21:45", "fin": "23:30", "dias": [0, 1, 2, 3, 4, 5, 6]},
+        {"nombre": "Comida", "tipo": "comida", "inicio": "14:30", "fin": "16:00", "dias": [0, 1, 2, 3, 4, 5, 6]},
+        {"nombre": "Cena", "tipo": "comida", "inicio": "21:30", "fin": "22:30", "dias": [0, 1, 2, 3, 4, 5, 6]},
+        {"nombre": "Ocio", "tipo": "ocio", "inicio": "22:30", "fin": "00:00", "dias": [0, 1, 2, 3, 4, 5, 6]},
     ],
-    "min_tema_nuevo": 150,
-    "min_repaso": 40,
+    "min_tema_nuevo": 120,
+    "min_repaso": 60,
     "min_pausa": 10,
-    "hora_mensaje_manana": "08:00",
+    "hora_mensaje_manana": "09:00",
     "hora_resumen_semanal": "21:00",   # los domingos
     "min_aviso_evento": 60,
 }

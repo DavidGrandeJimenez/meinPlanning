@@ -21,7 +21,7 @@ Móvil / PC ──► Cloudflare Pages (web, PWA) ──► Cloudflare Tunnel �
 | Qué | Cómo funciona |
 |---|---|
 | Repasos | Estudio → R1 a los 2 días → R2 a los 7 → R3 a los 21 → y luego cada 21 días, sin fin. El siguiente repaso cuenta desde el día en que **haces** el anterior, no desde el previsto. Los atrasados salen hoy. |
-| Temas nuevos | Los temas sin estudiar se reparten en orden entre hoy y la fecha objetivo (15/01/2027). Si te retrasas, el reparto se recalcula solo. |
+| Temas nuevos | Cada día sale el siguiente tema sin estudiar, en el orden del temario, hasta que lo marques como estudiado. Al marcarlo se programa su repaso 1. El resumen indica cuántos faltan y el ritmo necesario para acabar el 15/01/2027. |
 | Tareas | Tienen un día. Si no se hacen, pasan al día siguiente y se cuenta cuántos días llevan pospuestas. |
 | Objetivos | Cantidad total y fecha límite (60 ejercicios, 10 h de trabajo…). La cuota de cada día es lo que queda entre los días que faltan. |
 | Eventos | Fecha, hora opcional y fecha de fin opcional (para varios días). Si "ocupa" está desmarcado (p. ej. un plan de Alicia sin ti), sale en el calendario pero no bloquea la rutina. Los marcados como ⭐ importantes destacan en el historial. |

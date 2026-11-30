@@ -96,15 +96,27 @@ def test_no_desmarcar_tema_con_repasos_hechos(cargada):
         logica.marcar_tema_estudiado(cargada, tema["id"], HOY, hecho=False)
 
 
-# ---------------------------------------------------------------- ritmo del temario
+# ---------------------------------------------------------------- siguiente tema
 
-def test_reparto_termina_antes_de_la_fecha_objetivo(cargada):
-    plan = logica.plan_temario(cargada, HOY, leer_config(cargada))
-    assert len(plan) == 24
-    assert plan[0][0]["titulo"] == "ARQUITECTURA JEE" and plan[0][1] == HOY
-    assert max(f for _, f in plan) <= date(2027, 1, 15)
-    fechas = [f for _, f in plan]
-    assert fechas == sorted(fechas)
+def test_siguiente_tema_sale_cada_dia_hasta_marcarlo(cargada):
+    cfg = leer_config(cargada)
+    for dia in (HOY, HOY + timedelta(days=1), HOY + timedelta(days=5)):
+        temas = [i for i in logica.items_del_dia(cargada, dia, cfg, dia) if i["tipo"] == "tema"]
+        assert [t["titulo"] for t in temas] == ["ARQUITECTURA JEE"]
+    # En días futuros (vistos desde hoy) no se planifica ningún tema
+    futuros = logica.items_del_dia(cargada, HOY + timedelta(days=1), cfg, HOY)
+    assert not [i for i in futuros if i["tipo"] == "tema"]
+
+
+def test_al_estudiarlo_el_siguiente_sale_al_dia_siguiente(cargada):
+    cfg = leer_config(cargada)
+    tema = logica.siguiente_tema(cargada)
+    logica.marcar_tema_estudiado(cargada, tema["id"], HOY)
+    manana = HOY + timedelta(days=1)
+    temas = [i for i in logica.items_del_dia(cargada, manana, cfg, manana) if i["tipo"] == "tema"]
+    assert [t["titulo"] for t in temas] == ["XML"]
+    marcados = [t for t in logica.temario_completo(cargada, manana, cfg) if t["es_siguiente"]]
+    assert [t["titulo"] for t in marcados] == ["XML"]
 
 
 def test_estudiar_uno_no_adelanta_otro_al_mismo_dia(cargada):
@@ -181,7 +193,9 @@ def test_rutina_finde_hasta_medianoche(conn):
     sabado = date(2026, 12, 5)
     r = generar_rutina([], [], cfg, sabado)
     dormir = [(s["inicio"], s["fin"]) for s in r["segmentos"] if s["tipo"] == "dormir"]
-    assert dormir == [("00:00", "09:30")]  # el sábado la jornada acaba a medianoche
+    assert dormir == [("00:00", "09:00")]  # la jornada acaba a medianoche
+    comidas = [(s["titulo"], s["inicio"], s["fin"]) for s in r["segmentos"] if s["tipo"] == "comida"]
+    assert comidas == [("Comida", "14:30", "16:00"), ("Cena", "21:30", "22:30")]
 
 
 # ---------------------------------------------------------------- historial y mensajes
@@ -203,5 +217,6 @@ def test_historial_y_mensajes(cargada):
 def test_calendario(cargada):
     cal = logica.calendario(cargada, HOY, HOY + timedelta(days=3), hoy_=HOY)
     assert len(cal["2026-11-30"]["repasos"]) == 15
-    assert cal["2026-12-01"]["temas"][0]["titulo"] == "XML"
+    assert cal["2026-11-30"]["temas"] == [{"titulo": "ARQUITECTURA JEE", "hecho": False}]
+    assert cal["2026-12-01"]["temas"] == []
     assert cal["2026-12-03"]["repasos"][0]["titulo"] == "CONSTITUCION"
