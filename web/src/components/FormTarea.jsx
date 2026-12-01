@@ -12,7 +12,7 @@ const TIPOS = [
 const VACIO = {
   tipo: 'tarea', titulo: '', categoria: 'personal', fecha: '', hora_inicio: '', hora_fin: '',
   fecha_limite: '', duracion_min: 30, total: '', unidad: '', min_por_unidad: '', prioridad: 2,
-  importante: false, ocupa: true, notas: '', dias_semana: [0, 1, 2, 3, 4, 5, 6],
+  importante: true, ocupa: true, notas: '', dias_semana: [0, 1, 2, 3, 4, 5, 6],
 }
 
 function inicial(tarea, defecto) {
